@@ -1,0 +1,49 @@
+{
+  "model": "granite",
+  "model_id": "ibm-granite/granite-speech-5.0-2b",
+  "source": "/home/ryhunsaker/Documents/OBS_RECORDINGS_TO_PROCESS/2channelexperiment/2026-10-24 12-25-06.mkv",
+  "layout": "tracks",
+  "channels": {
+    "MIX": {
+      "text": "Ops 30.0 point device speaker rail blaster new document tab control okay this is a test to see if I can alternate back and forth without having a complete mixing of my channels file sub manual plus f okay one more edit menu cut tab ctrl plus xc end of recording",
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 30.25,
+          "text": "Ops 30.0 point device speaker rail blaster new document tab control okay this is a test to see if I can alternate back and forth without having a complete mixing of my channels file sub manual plus f okay one more edit menu cut tab ctrl plus xc end of recording"
+        }
+      ],
+      "audio_s": 30.25,
+      "proc_s": 29.45,
+      "rtf": 0.9734
+    },
+    "MRH": {
+      "text": "Okay, this is a test to see if I can alternate back and forth without having a complete mixing of my channels. Okay, one more. End of recording.",
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 30.25,
+          "text": "Okay, this is a test to see if I can alternate back and forth without having a complete mixing of my channels. Okay, one more. End of recording."
+        }
+      ],
+      "audio_s": 30.25,
+      "proc_s": 25.0,
+      "rtf": 0.8266
+    },
+    "NVDA": {
+      "text": "Ops 30.6 device speaker braille blaster new document tab control file sub manual plus f edit edit menu cut tab ctl plus x",
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 30.25,
+          "text": "Ops 30.6 device speaker braille blaster new document tab control file sub manual plus f edit edit menu cut tab ctl plus x"
+        }
+      ],
+      "audio_s": 30.25,
+      "proc_s": 24.01,
+      "rtf": 0.7938
+    }
+  },
+  "device": "cpu",
+  "fell_back_to_cpu": false
+}
