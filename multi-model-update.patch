@@ -1,0 +1,3249 @@
+diff --git a/.gitignore b/.gitignore
+index 6a52e38..9c16636 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -9,6 +9,8 @@ recordings/
+ *.nvda.json
+ *.merged.txt
+ *.merged.srt
++*.compare.md
++*.compare.json
+ 
+ # A local whisper.cpp checkout, its build output and models
+ whisper.cpp/
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e5a2ae5..15dc390 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- `run_all.py` (root): preprocess, run every engine, compare, and fuse, for a whole folder. See `docs/python-models.md`.
++- Engines: `whisper` (PyTorch Whisper), `parakeet` (Parakeet TDT v2, English, ONNX), `kyutai` (Kyutai STT 2.6B), `granite41` (Granite Speech 4.1 2B, a variant of `granite_pipeline.py`).
++- `scripts/fuse_transcripts.py`: per-track agreement vote across all engines, with a small Qwen3 / Granite model choosing only among contested readings; writes `<name>.final.txt` / `.final.srt` beside the recording and an audit trail.
++- `scripts/compare_models.py`, `scripts/check_rocm.py`, `scripts/preprocess.py` (port of the shell script's split/remux steps), `scripts/whispercpp_runner.py`, `tests/smoke-test-python.py`.
++
++### Changed
++
++- Outputs are now `<dir>/<name>/<engine>/` (whisper.cpp split-mode files), with split audio in `<dir>/<name>/audio/`. Only the mic and screen-reader streams are decoded; stream 0 (the mix) never is.
++- `pyproject.toml`: `pytorch-triton-rocm` pinned to the ROCm index; added `onnx-asr`, `rapidfuzz`, `soundfile`.
++
++### Removed
++
++- Nemotron pipeline (needs a newer `transformers` than the rest of the project).
++
+ ## [0.1.0] - 2026-10-24
+ 
+ First public release.
+diff --git a/README.md b/README.md
+index 6d9a2be..01a23e7 100644
+--- a/README.md
++++ b/README.md
+@@ -21,6 +21,13 @@ It is a single Bash script. The only Python used is the standard-library `python
+ - Optionally remuxes `.mkv` recordings to `.mp4` (no re-encode, all audio tracks kept) so they play in more players.
+ - Skips work that is already done, so you can re-run it safely after a failure.
+ 
++## One command for everything
++
++`uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp` preprocesses every recording, runs seven
++speech engines (whisper.cpp, Whisper, Qwen3-ASR, Granite Speech 5.0 and 4.1, Parakeet, Kyutai), compares them,
++and fuses the results into `<name>.final.txt` with a small LLM breaking ties. Outputs go in a sub folder per
++engine next to each recording. See [docs/python-models.md](docs/python-models.md).
++
+ ## Repository layout
+ 
+ ```
+diff --git a/docs/python-models.md b/docs/python-models.md
+new file mode 100644
+index 0000000..10a262c
+--- /dev/null
++++ b/docs/python-models.md
+@@ -0,0 +1,128 @@
++# The full pipeline: preprocess, seven engines, compare, fuse
++
++`run_all.py` (repo root) runs everything for a folder of recordings:
++
++```bash
++uv sync
++uv run scripts/check_rocm.py                      # must end with "OK: ROCm torch + torchaudio, no CUDA packages."
++uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
++```
++
++| Step | What it does |
++|---|---|
++| 1 preprocess | splits the audio tracks into `<name>/audio/mic.wav` + `nvda.wav` (16 kHz mono) and remuxes `.mkv` to `.mp4`: the same steps as `whisperCPPPipeline.sh`. All of mkv mp4 mov webm m4a mp3 aac flac ogg opus are handled |
++| 2 transcribe | each engine in its own process (frees GPU memory between models), results in `<name>/<engine>/` |
++| 3 compare | `<name>/compare.md`: WER if you supply a reference, otherwise agreement between engines |
++| 4 fuse | agreement vote plus a small Qwen/Granite model for contested spots, giving `<name>.final.txt` / `.final.srt` beside the recording |
++
++Everything finished is skipped on re-runs; `--force` redoes it. One engine failing does not stop the others.
++
++```bash
++uv run run_all.py DIR --engines qwen,granite41,parakeet      # subset of engines
++uv run run_all.py DIR --steps preprocess                     # only split the audio
++uv run run_all.py DIR --steps fuse --judge granite           # re-fuse with Granite as decision maker
++uv run run_all.py DIR --dry-run                              # print the plan
++```
++
++## Recording layout (never changes)
++
++| Audio stream | Content | Used? |
++|---|---|---|
++| 0 | playback mix | **never decoded** |
++| 1 | microphone (`[MRH]`) | yes |
++| 2 | screen reader (`[NVDA]`) | yes |
++
++Defaults are `--mic-track 1 --nvda-track 2`, numbered like the shell script's flags.
++
++## Where things go
++
++```
++2026-10-24 12-25-06.mkv
++2026-10-24 12-25-06.mp4              playback remux
++2026-10-24 12-25-06.final.txt        <- fused final transcript
++2026-10-24 12-25-06.final.srt
++2026-10-24 12-25-06/
++    audio/        mic.wav  nvda.wav  split-tracks
++    whispercpp/   <name>.mic.json  <name>.nvda.json  <name>.merged.srt  <name>.merged.txt
++    whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/      (same four files each)
++    final/        <name>.mic.json ...  decisions.json         (audit trail of every disagreement)
++    compare.md  compare.json
++```
++
++Every engine writes whisper.cpp's split-mode shapes: JSON with `transcription[].offsets/timestamps/text`
++(plus an extra `pipeline` block with device and speed), and merged `[LABEL] text` files. The merge is
++byte-identical to the shell script's (checked by `tests/smoke-test-python.py`).
++
++## Engines (all English)
++
++| Tag | Model | Runs on | Open ASR English avg WER* |
++|---|---|---|---|
++| `whispercpp` | Whisper large-v3 (ggml) via whisper.cpp | whisper.cpp | ~7.4 |
++| `whisper` | OpenAI Whisper large-v3 | PyTorch, ROCm GPU, CPU fallback | 7.44 |
++| `qwen` | Qwen3-ASR 1.7B | PyTorch, ROCm GPU, CPU fallback | 5.76 |
++| `granite` | IBM Granite Speech 5.0 2B (Oct 2026) | PyTorch, ROCm GPU, CPU fallback | n/a |
++| `granite41` | IBM Granite Speech 4.1 2B | PyTorch, ROCm GPU, CPU fallback | ~5.3 |
++| `parakeet` | NVIDIA Parakeet TDT 0.6B v2 (English) | ONNX Runtime, CPU only | ~6.05 |
++| `kyutai` | Kyutai STT 2.6B English | PyTorch, ROCm GPU, CPU fallback | 6.40 |
++
++\*As reported on the model cards / leaderboard pages at the time of writing; not measured on your audio.
++Use `compare_models.py` with a reference to measure on your own recordings.
++
++Considered and left out because they need a newer stack than the pinned `transformers==4.57.6`
++(or NeMo, which would replace the ROCm torch): Cohere Transcribe (`transformers>=5.4`), NVIDIA Nemotron
++3.5 Transcribe, NVIDIA Canary-Qwen 2.5B. Parakeet runs through `onnx-asr` for the same reason.
++
++## How the final transcript is decided
++
++`scripts/fuse_transcripts.py`, per track (mic and screen reader are fused separately, then re-merged by time):
++
++1. Words are normalised (case, punctuation and hyphens ignored; `1` equals `one`) and every engine is aligned,
++   word by word, to a pivot: the engine closest to all the others.
++2. Where all engines agree the text is accepted as is. Each stretch where any engine differs is a *region*.
++3. In each region every engine casts one vote for its reading. **A reading with a strict majority wins; no LLM
++   is involved.**
++4. Only contested regions (no majority) go to the decision-making LLM. It sees the agreed text before and after,
++   the competing readings and their vote counts, and **can only choose one of them**: the choice is read from its
++   next-token probabilities over the option letters, averaged over two option orders to cancel position bias.
++   If its confidence is below `--min-conf` (0.5) the plurality reading wins, ties broken by an accuracy prior.
++5. Punctuation/capitalisation come from the best-formatted engine, timing from the engine with finest segments.
++
++Decision makers: `--judge qwen` (Qwen3-1.7B, default), `qwen-4b`, `granite` (Granite 4.0 micro), or any Hugging Face
++causal-LM id. `--no-llm` fuses by majority/priority only; `--judge-all` lets the LLM review every disagreement.
++`<name>/final/decisions.json` lists each disagreement, the votes, who decided and the LLM probabilities.
++
++Limits: if all engines make the same mistake, fusion cannot see it. With only two engines, every disagreement is
++a tie, so the LLM (or the prior) decides all of them: three or more engines work much better.
++
++## ROCm / Framework Laptop notes
++
++- `check_rocm.py` fails if `torch`/`torchaudio` came from PyPI or any `nvidia-*` package is installed. All torch
++  family packages are pinned to the `pytorch-rocm` index in `pyproject.toml`.
++- Pick the discrete GPU with `--gpu-index`; if ROCm sees no GPU or reports "invalid device function", add
++  `--hsa-override 11.0.0`. Also check you are in the `render` and `video` groups.
++- With 8 GB of VRAM the larger models may be tight. A model that runs out of memory drops to CPU by itself;
++  `--model-id` can pick a smaller one (`Qwen/Qwen3-ASR-0.6B`, `openai/whisper-large-v3-turbo`).
++- Parakeet always runs on CPU (ONNX Runtime has no ROCm provider installed).
++
++## Running one engine alone
++
++```bash
++uv run scripts/qwen_pipeline.py DIR --tag qwen --language English
++uv run scripts/granite_pipeline.py DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
++```
++Each script preprocesses what it needs, writes to `<name>/<tag>/`, and accepts `--force`, `--target-s`,
++`--device`, `--gpu-index`, `--hsa-override`, `--no-cpu-fallback`.
++
++## Compare
++
++```bash
++uv run scripts/compare_models.py DIR --engines qwen,granite41,parakeet,final
++```
++Put the correct text in `<name>/ref.mic.txt` / `ref.nvda.txt` for WER/CER with substitution/deletion/insertion
++counts. Without one you get each engine's disagreement with the others.
++
++## Tests
++
++```bash
++uv run python tests/smoke-test-python.py     # stub engines, synthetic mkv, no GPU or downloads
++```
+diff --git a/pyproject.toml b/pyproject.toml
+index dc02767..52b8c08 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,7 +8,10 @@ dependencies = [
+     "accelerate==1.12.0",
+     "gs>=1.1.1",
+     "numpy>=2.0.0",
++    "onnx-asr[cpu,hub]>=0.9.0",
+     "qwen-asr>=0.0.6",
++    "rapidfuzz>=3.9",
++    "soundfile>=0.12",
+     "torch>=2.6.0",
+     "torchaudio>=2.6.0",
+     "transformers==4.57.6",
+@@ -18,8 +21,12 @@ dependencies = [
+ environments = ["sys_platform == 'linux'"]
+ 
+ [tool.uv.sources]
+-torch = { index = "pytorch-rocm" }
+-torchaudio = { index = "pytorch-rocm" }
++# Every torch-family package must come from the ROCm index. Anything resolved from PyPI
++# is a CUDA (NVIDIA) or CPU wheel. pytorch-triton-rocm is torch's ROCm-only dependency.
++# Verify after `uv sync` with: uv run scripts/check_rocm.py
++torch = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
++torchaudio = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
++pytorch-triton-rocm = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
+ 
+ [[tool.uv.index]]
+ name = "pytorch-rocm"
+diff --git a/run_all.py b/run_all.py
+new file mode 100644
+index 0000000..8161fd5
+--- /dev/null
++++ b/run_all.py
+@@ -0,0 +1,265 @@
++#!/usr/bin/env python3
++"""run_all.py - the whole pipeline for a folder of recordings, in one command.
++
++    uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
++
++For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
++
++  1. preprocess   split the audio tracks into <name>/audio/mic.wav + nvda.wav (16 kHz mono) and
++                  remux .mkv -> .mp4 for playback. Same steps as whisperCPPPipeline.sh. OBS
++                  multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
++  2. transcribe   every engine, one process at a time (frees the GPU between models), each into
++                  its own sub folder <name>/<engine>/ :  whispercpp, whisper, qwen, granite,
++                  granite41, parakeet, kyutai.
++  3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
++  4. fuse         an agreement vote across all engines, with a small Qwen/Granite model deciding
++                  only the contested spots -> <name>.final.txt / .final.srt beside the recording.
++
++Finished work is skipped on re-runs (use --force to redo). One engine failing never stops the rest.
++
++Examples
++    uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
++    uv run run_all.py ~/Videos/recordings --engines qwen,granite41,parakeet      # subset
++    uv run run_all.py ~/Videos/recordings --steps preprocess                     # only split audio
++    uv run run_all.py ~/Videos/recordings --steps fuse --judge granite           # re-fuse only
++    uv run run_all.py ~/Videos/recordings --dry-run                              # show the plan
++"""
++from __future__ import annotations
++
++import argparse
++import os
++import subprocess
++import sys
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent
++SCRIPTS = ROOT / "scripts"
++sys.path.insert(0, str(SCRIPTS))
++
++import engines as engine_registry  # noqa: E402
++import layout  # noqa: E402
++import preprocess  # noqa: E402
++import whispercpp_runner  # noqa: E402
++
++STEPS = ("preprocess", "transcribe", "compare", "fuse")
++
++
++def log(*a) -> None:
++    print("[run_all]", *a, flush=True)
++
++
++def build_parser() -> argparse.ArgumentParser:
++    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    p.add_argument("folder", nargs="?", type=Path, default=Path("."),
++                   help="folder with the recordings (not searched recursively; default: current folder)")
++    p.add_argument("--steps", default=",".join(STEPS), help=f"comma-separated subset of: {', '.join(STEPS)}")
++    p.add_argument("--engines", default="all",
++                   help=f"comma-separated subset of: {', '.join(engine_registry.ALL_TAGS)} (default: all)")
++    p.add_argument("--skip-engines", default="", help="engines to leave out")
++    p.add_argument("--force", action="store_true", help="redo everything even if up to date")
++    p.add_argument("--dry-run", action="store_true", help="print what would run, run nothing")
++    p.add_argument("--stop-on-error", action="store_true", help="stop at the first failing engine")
++
++    g = p.add_argument_group("recording layout (OBS multitrack: 0 = mix, 1 = mic, 2 = screen reader)")
++    g.add_argument("--mic-track", type=int, default=1)
++    g.add_argument("--nvda-track", type=int, default=2)
++    g.add_argument("--mic-label", default="MRH")
++    g.add_argument("--nvda-label", default="NVDA")
++    g.add_argument("--no-mp4", action="store_true", help="do not remux .mkv to .mp4")
++    g.add_argument("--target-s", type=float, default=None,
++                   help="chunk length in seconds for the Python engines (default 15): smaller = finer "
++                        "[MRH]/[NVDA] interleaving, larger = more context per model call")
++    g.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2), help="parallel ffmpeg jobs")
++
++    g = p.add_argument_group("AMD GPU (applies to every PyTorch engine and the fusion LLM)")
++    g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
++                   help="auto/gpu: ROCm GPU first, automatic CPU fallback; cpu: force CPU")
++    g.add_argument("--gpu-index", type=int, default=None, help="HIP_VISIBLE_DEVICES: pick the discrete GPU")
++    g.add_argument("--hsa-override", default=None, metavar="X.Y.Z", help="HSA_OVERRIDE_GFX_VERSION, e.g. 11.0.0")
++    g.add_argument("--no-cpu-fallback", action="store_true")
++
++    g = p.add_argument_group("whisper.cpp")
++    g.add_argument("--whisper-home", type=Path, default=os.environ.get("WHISPER_HOME"),
++                   help="whisper.cpp directory (or set WHISPER_HOME). Without it the whispercpp engine is skipped")
++    g.add_argument("--whisper-model", default="ggml-large-v3.bin")
++    g.add_argument("--vad-model", type=Path, default=None, help="default: ggml-silero*.bin in whisper-home/models")
++    g.add_argument("--whisper-device", type=int, default=None, help="whisper.cpp GPU index (--device)")
++    g.add_argument("--whisper-no-gpu", action="store_true")
++    g.add_argument("--whisper-threads", type=int, default=None)
++    g.add_argument("--beam-size", type=int, default=None)
++
++    g = p.add_argument_group("fusion")
++    g.add_argument("--judge", default="qwen",
++                   help="LLM decision maker: qwen (Qwen3-1.7B), qwen-4b, granite (Granite 4.0 micro) or a HF id")
++    g.add_argument("--no-llm", action="store_true", help="fuse by majority/priority only")
++    g.add_argument("--judge-all", action="store_true", help="let the LLM review every disagreement, not just ties")
++    g.add_argument("--min-conf", type=float, default=0.5)
++    return p
++
++
++def device_flags(a) -> list[str]:
++    f = ["--device", a.device]
++    if a.gpu_index is not None:
++        f += ["--gpu-index", str(a.gpu_index)]
++    if a.hsa_override:
++        f += ["--hsa-override", a.hsa_override]
++    if a.no_cpu_fallback:
++        f.append("--no-cpu-fallback")
++    return f
++
++
++def python_engine_cmd(defn, a) -> list[str]:
++    cmd = [sys.executable, str(SCRIPTS / defn.script), str(a.folder), "--tag", defn.tag,
++           "--mic-track", str(a.mic_track), "--nvda-track", str(a.nvda_track),
++           "--mic-label", a.mic_label, "--nvda-label", a.nvda_label, *defn.args, *device_flags(a)]
++    if a.target_s is not None:
++        cmd += ["--target-s", str(a.target_s)]
++    if a.force:
++        cmd.append("--force")
++    return cmd
++
++
++def run_cmd(cmd: list[str], dry: bool) -> int:
++    log("$ " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
++    if dry:
++        return 0
++    return subprocess.run(cmd).returncode
++
++
++def step_preprocess(a, files) -> list[str]:
++    log("== 1/4 preprocess: split audio tracks" + ("" if a.no_mp4 else " + remux mkv to mp4"))
++    res = preprocess.preprocess_folder(files, a.mic_track, a.nvda_track, a.force, not a.no_mp4,
++                                       a.jobs, a.dry_run, report=log)
++    return res["failed"]
++
++
++def step_whispercpp(a, files) -> bool:
++    if a.whisper_home is None:
++        log("whispercpp: skipped (give --whisper-home or set WHISPER_HOME)")
++        return True
++    home = a.whisper_home.expanduser().resolve()
++    vad = a.vad_model or whispercpp_runner.find_vad_model(home)
++    if vad is None:
++        log("whispercpp: no VAD model found; silent stretches may produce hallucinated text. "
++            "Get one with: (cd whisper.cpp && ./models/download-vad-model.sh silero-v5.1.2)")
++    if a.dry_run:
++        for f in files:
++            log(f"whispercpp: would transcribe {f.name} -> {layout.engine_dir(f, 'whispercpp')}")
++        return True
++    cli, cli_args = whispercpp_runner.build_args(
++        home, a.whisper_model, "en", vad, a.whisper_no_gpu or a.device == "cpu", a.whisper_device,
++        a.whisper_threads, a.beam_size)
++    ok = True
++    for f in files:
++        try:
++            status = whispercpp_runner.transcribe_recording(f, cli, cli_args, a.mic_label, a.nvda_label, a.force)
++            log(f"whispercpp: {f.name}: {status}")
++        except Exception as e:  # noqa: BLE001
++            log(f"whispercpp: FAILED {f.name}: {e}")
++            ok = False
++    return ok
++
++
++def step_transcribe(a, files, tags) -> list[str]:
++    log(f"== 2/4 transcribe: {', '.join(tags)}")
++    failed = []
++    for tag in tags:
++        defn = engine_registry.ENGINES[tag]
++        log(f"-- {tag}: {defn.note}")
++        t0 = time.time()
++        try:
++            if defn.kind == "whispercpp":
++                ok = step_whispercpp(a, files)
++            else:
++                ok = run_cmd(python_engine_cmd(defn, a), a.dry_run) == 0
++        except Exception as e:  # noqa: BLE001
++            log(f"{tag}: FAILED: {e}")
++            ok = False
++        if not ok:
++            failed.append(tag)
++            log(f"-- {tag}: FAILED (continuing with the other engines)")
++            if a.stop_on_error:
++                break
++        else:
++            log(f"-- {tag}: done in {int(time.time() - t0)}s")
++    return failed
++
++
++def step_compare(a, tags) -> int:
++    log("== 3/4 compare engines")
++    return run_cmd([sys.executable, str(SCRIPTS / "compare_models.py"), str(a.folder),
++                    "--engines", ",".join(tags), "--mic-label", a.mic_label, "--nvda-label", a.nvda_label],
++                   a.dry_run)
++
++
++def step_fuse(a, tags) -> int:
++    log("== 4/4 fuse: agreement vote + LLM tie-breaks -> <name>.final.txt")
++    cmd = [sys.executable, str(SCRIPTS / "fuse_transcripts.py"), str(a.folder), "--engines", ",".join(tags),
++           "--judge", a.judge,
++           "--min-conf", str(a.min_conf), "--mic-label", a.mic_label, "--nvda-label", a.nvda_label,
++           *device_flags(a)]
++    if a.no_llm:
++        cmd.append("--no-llm")
++    if a.judge_all:
++        cmd.append("--judge-all")
++    if a.force:
++        cmd.append("--force")
++    return run_cmd(cmd, a.dry_run)
++
++
++def summary(files) -> None:
++    log("== summary")
++    for f in files:
++        present = [t for t in engine_registry.ALL_TAGS if layout.engine_merged(f, t, "txt").is_file()]
++        fin = layout.final_txt(f)
++        log(f"{f.name}: engines with output: {', '.join(present) or 'none'}"
++            f" | final: {fin.name if fin.is_file() else 'not made'}")
++
++
++def main(argv=None) -> int:
++    a = build_parser().parse_args(argv)
++    a.folder = a.folder.expanduser().resolve()
++    if not a.folder.is_dir():
++        log(f"not a folder: {a.folder}")
++        return 2
++    steps = [s.strip() for s in a.steps.split(",") if s.strip()]
++    bad = [s for s in steps if s not in STEPS]
++    if bad:
++        log(f"unknown step(s): {', '.join(bad)}")
++        return 2
++    tags = engine_registry.ALL_TAGS if a.engines == "all" else [e.strip() for e in a.engines.split(",") if e.strip()]
++    tags = [t for t in tags if t not in {e.strip() for e in a.skip_engines.split(",")}]
++    unknown = [t for t in tags if t not in engine_registry.ENGINES]
++    if unknown:
++        log(f"unknown engine(s): {', '.join(unknown)}")
++        return 2
++    if a.mic_track == a.nvda_track:
++        log("--mic-track and --nvda-track must differ")
++        return 2
++
++    files = layout.list_media(a.folder)
++    if not files:
++        log(f"no media files in {a.folder}")
++        return 1
++    log(f"{len(files)} recording(s) in {a.folder}: " + ", ".join(f.name for f in files))
++
++    t0 = time.time()
++    failures: list[str] = []
++    if "preprocess" in steps:
++        failures += [f"preprocess:{n}" for n in step_preprocess(a, files)]
++    if "transcribe" in steps:
++        failures += [f"engine:{t}" for t in step_transcribe(a, files, tags)]
++    if "compare" in steps and step_compare(a, tags) != 0:
++        failures.append("compare")
++    if "fuse" in steps and step_fuse(a, tags) != 0:
++        failures.append("fuse")
++
++    summary(files)
++    t = int(time.time() - t0)
++    log(f"finished in {t // 60}m{t % 60:02d}s" + (f" with problems: {', '.join(failures)}" if failures else ""))
++    return 1 if failures else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/__pycache__/common.cpython-313.pyc b/scripts/__pycache__/common.cpython-313.pyc
+deleted file mode 100644
+index eddba8d74f32dab91fbe2afa67c7effdd92f7408..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 20583
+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
+KneSk#!T%59DMViY
+
+diff --git a/scripts/_nemotron_pipeline.py b/scripts/_nemotron_pipeline.py
+deleted file mode 100644
+index fdfb763..0000000
+--- a/scripts/_nemotron_pipeline.py
++++ /dev/null
+@@ -1,54 +0,0 @@
+-#!/usr/bin/env python3
+-"""3-channel transcription with NVIDIA Nemotron 3.5 ASR (streaming, 0.6B, 40 locales).
+-
+-Model:    nvidia/nemotron-3.5-asr-streaming-0.6b  (released 2026-06-04, OpenMDW-1.1)
+-Backend:  Hugging Face Transformers >= 5.13 (AutoModelForRNNT) - no NeMo install needed,
+-          which matters on an AMD GPU. Runs offline over chunks here, not live-streaming.
+-Language: a locale such as en-US / de-DE / es-ES (default en-US), a bare code (de), or
+-          "auto" to let the model detect it (detected locale is stored per segment).
+-
+-    python nemotron_pipeline.py session.wav --names host,guest,game --language en-US
+-"""
+-import re
+-
+-from common import SR, ModelSpec, run
+-
+-TAG = re.compile(r"<([a-z]{2,3}-[A-Z]{2})>")
+-
+-
+-def load(model_id, device, args):
+-    from transformers import AutoModelForRNNT, AutoProcessor
+-
+-    processor = AutoProcessor.from_pretrained(model_id)
+-    model = AutoModelForRNNT.from_pretrained(model_id, device_map="cuda:0" if device == "cuda" else "cpu")
+-    model.eval()
+-    return model, processor
+-
+-
+-def _first(x):
+-    return x[0] if isinstance(x, (list, tuple)) else x
+-
+-
+-def infer(bundle, wav, device, args):
+-    import torch
+-
+-    model, processor = bundle
+-    lang = args.language or "en-US"
+-    inputs = processor(wav, sampling_rate=SR, language=lang)
+-    inputs.to(model.device, dtype=model.dtype)
+-    with torch.inference_mode():
+-        out = model.generate(**inputs, return_dict_in_generate=True)
+-    text = _first(processor.decode(out.sequences, skip_special_tokens=True))
+-    info = None
+-    if lang == "auto":
+-        tagged = _first(processor.decode(out.sequences, skip_special_tokens=False))
+-        m = TAG.search(tagged)
+-        info = {"language": m.group(1) if m else None}
+-    return text, info
+-
+-
+-SPEC = ModelSpec(key="nemotron", default_model_id="nvidia/nemotron-3.5-asr-streaming-0.6b",
+-                 default_chunk_s=60.0, load=load, infer=infer)
+-
+-if __name__ == "__main__":
+-    run(SPEC)
+diff --git a/scripts/check_rocm.py b/scripts/check_rocm.py
+new file mode 100644
+index 0000000..212f1d2
+--- /dev/null
++++ b/scripts/check_rocm.py
+@@ -0,0 +1,64 @@
++#!/usr/bin/env python3
++"""Verify that uv installed ROCm builds of torch/torchaudio and no NVIDIA/CUDA baggage.
++
++    uv run scripts/check_rocm.py
++
++Exit code 0 = good; 1 = something resolved to a CPU/CUDA wheel (it prints what and why).
++"""
++import importlib.metadata as md
++import sys
++
++problems = []
++
++try:
++    import torch
++except Exception as e:  # noqa: BLE001
++    sys.exit(f"cannot import torch: {e}")
++
++print(f"torch        {torch.__version__}")
++print(f"  HIP/ROCm   {getattr(torch.version, 'hip', None)}")
++print(f"  CUDA       {getattr(torch.version, 'cuda', None)}")
++print(f"  GPU usable {torch.cuda.is_available()}")
++
++if not getattr(torch.version, "hip", None):
++    problems.append("torch is not a ROCm build (torch.version.hip is None)")
++if getattr(torch.version, "cuda", None):
++    problems.append("torch was built against CUDA (NVIDIA)")
++
++if torch.cuda.is_available():
++    for i in range(torch.cuda.device_count()):
++        p = torch.cuda.get_device_properties(i)
++        print(f"  device {i}: {p.name}, {p.total_memory / 2**30:.1f} GiB")
++    x = torch.randn(1024, 1024, device="cuda")
++    torch.cuda.synchronize()
++    print(f"  GPU matmul ok (checksum {float((x @ x).sum()):.1f})")
++elif getattr(torch.version, "hip", None):
++    problems.append("ROCm torch is installed but sees no GPU: check your user is in the 'render' and "
++                    "'video' groups, and try --hsa-override 11.0.0 (RDNA3 laptop GPUs like the RX 7700S)")
++
++try:
++    import torchaudio
++    print(f"torchaudio   {torchaudio.__version__}")
++    if "rocm" not in torchaudio.__version__:
++        problems.append(f"torchaudio {torchaudio.__version__} has no '+rocm' tag - it came from PyPI")
++except Exception as e:  # noqa: BLE001
++    problems.append(f"torchaudio import failed: {e}")
++
++if "rocm" not in torch.__version__:
++    problems.append(f"torch {torch.__version__} has no '+rocm' tag - it came from PyPI")
++
++baggage = sorted(d.metadata["Name"] for d in md.distributions()
++                 if d.metadata["Name"] and (d.metadata["Name"].lower().startswith("nvidia-")
++                                            or d.metadata["Name"].lower() in {"triton", "cuda-bindings"}))
++if baggage:
++    problems.append("CUDA packages installed: " + ", ".join(baggage))
++
++print()
++if problems:
++    print("PROBLEMS:")
++    for p in problems:
++        print("  -", p)
++    print("\nFix: make sure [tool.uv.sources] maps torch, torchaudio and pytorch-triton-rocm to the "
++          "pytorch-rocm index, then `uv lock --upgrade-package torch && uv sync`.")
++    sys.exit(1)
++print("OK: ROCm torch + torchaudio, no CUDA packages.")
+diff --git a/scripts/common.py b/scripts/common.py
+index c53d967..54b672c 100644
+--- a/scripts/common.py
++++ b/scripts/common.py
+@@ -1,13 +1,21 @@
+-"""Shared plumbing for the 3-channel ASR scripts (qwen / nemotron / granite).
+-
+-Each model script only defines a ModelSpec (how to load, how to transcribe one
+-chunk). Everything else lives here:
+-
+-  * ffmpeg extraction of 3 mono 16 kHz streams (one 3-channel stream, or 3 tracks)
+-  * silence gating (so a quiet channel doesn't produce hallucinated text)
+-  * silence-aware chunking (cuts at the quietest moment, not mid-word)
+-  * AMD ROCm GPU first, automatic CPU fallback on load failure / HIP error / OOM
+-  * unified JSON + per-channel .txt + merged chronological .txt output
++"""Shared plumbing for the model scripts (qwen / granite / whisper / parakeet / kyutai).
++
++Input   : OBS multitrack recordings. Audio stream 0 is the playback MIX and is never decoded
++          or transcribed; stream 1 = mic, stream 2 = screen reader by default (the numbering of
++          whisperCPPPipeline.sh --mic-track/--nvda-track). The tracks are split once into
++          <name>/audio/mic.wav and nvda.wav (scripts/preprocess.py) and every engine reuses them,
++          so all engines hear identical samples.
++Output  : <dir>/<name>/<tag>/ - one sub folder per engine, in whisper.cpp's split-mode shapes:
++
++              <name>.mic.json    whisper.cpp "--output-json" layout (+ a "pipeline" block)
++              <name>.nvda.json
++              <name>.merged.srt  [LABEL] text, ordered by time
++              <name>.merged.txt  (written last; also the "already done" marker)
++
++Speed   : only speech regions are sent to the model (energy-based VAD), so silence is never
++          transcribed (no hallucinated text, no wasted GPU time).
++Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
++          out-of-memory it drops to CPU and carries on.
+ """
+ from __future__ import annotations
+ 
+@@ -16,16 +24,23 @@ import gc
+ import json
+ import math
+ import os
++import re
+ import subprocess
+ import sys
+ import time
++from collections import Counter
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any, Callable, Optional
+ 
+ import numpy as np
+ 
++import layout
++import preprocess
++
+ SR = 16000  # every model here wants 16 kHz mono
++ANNOTATION = re.compile(r"^\s*[\[\(].*[\]\)]\s*$")  # "[BLANK_AUDIO]", "(music)", ...
++KINDS = ("mic", "nvda")  # file-name tags, identical to the shell script
+ 
+ 
+ def log(*a: Any) -> None:
+@@ -37,47 +52,60 @@ def log(*a: Any) -> None:
+ # --------------------------------------------------------------------------- #
+ @dataclass
+ class ModelSpec:
+-    key: str                 # short name used in filenames: "qwen", "nemotron", "granite"
++    key: str                  # "qwen", "granite", "whisper", "parakeet"
+     default_model_id: str
+-    default_chunk_s: float
+-    # load(model_id, device, args) -> any object ("device" is "cuda" or "cpu";
+-    # on ROCm builds of PyTorch the GPU is still called "cuda")
++    default_chunk_s: float    # hard per-call limit of the model
+     load: Callable[[str, str, argparse.Namespace], Any]
+-    # infer(model, wav_float32_16k, device, args) -> (text, info_dict_or_None)
++    # infer(model, wav_f32_16k, device, args) -> (text, info)
++    #   info may contain: "language": str, "segments": [(start_s, end_s, text), ...]
++    #   (segment times relative to the chunk) when the model gives its own timestamps
+     infer: Callable[[Any, np.ndarray, str, argparse.Namespace], tuple[str, Optional[dict]]]
+     extra_args: Optional[Callable[[argparse.ArgumentParser], None]] = None
++    gpu: bool = True          # False: model runs without PyTorch (e.g. ONNX) -> always CPU
+ 
+ 
+ # --------------------------------------------------------------------------- #
+ # CLI
+ # --------------------------------------------------------------------------- #
+ def build_parser(spec: ModelSpec) -> argparse.ArgumentParser:
+-    p = argparse.ArgumentParser(description=f"3-channel transcription with {spec.default_model_id}")
+-    p.add_argument("input", type=Path, help="recording (wav/flac/mkv/mp4/... anything ffmpeg reads)")
+-    p.add_argument("--layout", choices=["channels", "tracks"], default="tracks",
+-                   help="channels: ONE audio stream with 3 channels (default). "
+-                        "tracks: THREE separate mono audio streams (e.g. OBS multitrack mkv).")
+-    p.add_argument("--n-channels", type=int, default=3)
+-    p.add_argument("--names", default="ch1,ch2,ch3",
+-                   help="comma-separated labels for the channels, e.g. host,guest,game")
+-    p.add_argument("--stream", type=int, default=0,
+-                   help="(layout=channels) which audio stream holds the 3 channels")
+-    p.add_argument("--outdir", type=Path, default=Path("out") / spec.key)
++    p = argparse.ArgumentParser(
++        description=f"Transcribe OBS multitrack recordings with {spec.default_model_id}")
++    p.add_argument("inputs", nargs="+", type=Path,
++                   help="recording(s) and/or folder(s) of them (folders are not searched recursively)")
++    p.add_argument("--tag", default=spec.key,
++                   help=f"name of the output sub folder (default {spec.key}); lets one script serve several models")
++    p.add_argument("--mic-track", type=int, default=1,
++                   help="0-based audio stream of the microphone (default 1; stream 0 = OBS mix is skipped)")
++    p.add_argument("--nvda-track", type=int, default=2,
++                   help="0-based audio stream of the screen reader / desktop audio (default 2)")
++    p.add_argument("--mic-label", default="MRH")
++    p.add_argument("--nvda-label", default="NVDA")
++    p.add_argument("--force", action="store_true", help="re-transcribe (and re-split audio) even if up to date")
+     p.add_argument("--model-id", default=None, help=f"override (default {spec.default_model_id})")
+-    p.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
+-                   help="auto/gpu try the AMD GPU first and fall back to CPU; cpu forces CPU")
+-    p.add_argument("--no-cpu-fallback", action="store_true",
++    p.add_argument("--language", default=None,
++                   help="spoken language (format is model specific; see the script's docstring)")
++    p.add_argument("--max-new-tokens", type=int, default=None)
++
++    g = p.add_argument_group("device")
++    g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
++                   help="auto/gpu: AMD GPU first, CPU fallback; cpu: force CPU")
++    g.add_argument("--no-cpu-fallback", action="store_true",
+                    help="raise instead of falling back to CPU when the GPU fails")
+-    p.add_argument("--gpu-index", type=int, default=None,
+-                   help="sets HIP_VISIBLE_DEVICES - use this to pick the discrete GPU over the iGPU")
+-    p.add_argument("--hsa-override", default=None, metavar="X.Y.Z",
++    g.add_argument("--gpu-index", type=int, default=None,
++                   help="sets HIP_VISIBLE_DEVICES; use it to pick the discrete GPU over the iGPU")
++    g.add_argument("--hsa-override", default=None, metavar="X.Y.Z",
+                    help="sets HSA_OVERRIDE_GFX_VERSION (e.g. 11.0.0) for GPUs ROCm doesn't officially list")
+-    p.add_argument("--chunk-s", type=float, default=spec.default_chunk_s,
+-                   help="max seconds per chunk (cut at the quietest point near the limit)")
+-    p.add_argument("--silence-db", type=float, default=-50.0,
+-                   help="skip chunks quieter than this RMS level in dBFS")
+-    p.add_argument("--language", default=None, help="spoken language (meaning is model specific; see --help of each script)")
+-    p.add_argument("--max-new-tokens", type=int, default=None)
++
++    s = p.add_argument_group("segmentation")
++    s.add_argument("--target-s", type=float, default=15.0,
++                   help="pack neighbouring speech regions into chunks of about this many seconds "
++                        "(smaller = finer timestamps in the merged transcript)")
++    s.add_argument("--chunk-s", type=float, default=spec.default_chunk_s,
++                   help="hard maximum seconds per model call")
++    s.add_argument("--silence-db", type=float, default=-50.0,
++                   help="absolute floor (dBFS) below which audio is never treated as speech")
++    s.add_argument("--min-gap-s", type=float, default=0.5,
++                   help="pauses shorter than this do not split speech regions")
+     if spec.extra_args:
+         spec.extra_args(p)
+     return p
+@@ -93,57 +121,29 @@ def configure_env(args: argparse.Namespace) -> None:
+ 
+ 
+ # --------------------------------------------------------------------------- #
+-# Audio
++# Audio in
+ # --------------------------------------------------------------------------- #
+-def _probe_audio(path: Path) -> list[int]:
+-    """Channel count of each audio stream."""
+-    out = subprocess.run(
+-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=channels",
+-         "-of", "csv=p=0", str(path)],
+-        capture_output=True, text=True)
+-    if out.returncode != 0:
+-        raise RuntimeError(f"ffprobe failed: {out.stderr.strip()}")
+-    return [int(x) for x in out.stdout.split() if x.strip().isdigit()]
+-
+-
+-def decode_channels(path: Path, layout: str, n: int, stream: int) -> list[np.ndarray]:
+-    streams = _probe_audio(path)
+-    if not streams:
+-        raise RuntimeError(f"no audio streams found in {path}")
+-    if layout == "channels":
+-        if stream >= len(streams) or streams[stream] < n:
+-            raise RuntimeError(
+-                f"--layout channels needs audio stream {stream} to have >= {n} channels; "
+-                f"file has streams with channels={streams}. Try --layout tracks if the "
+-                f"3 sources are separate tracks.")
+-    else:
+-        if len(streams) < n:
+-            raise RuntimeError(f"--layout tracks needs >= {n} audio streams; file has {len(streams)}")
+-
+-    waves = []
+-    for i in range(n):
+-        if layout == "channels":
+-            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", f"0:a:{stream}",
+-                   "-af", f"pan=mono|c0=c{i}", "-ar", str(SR), "-f", "f32le", "-"]
+-        else:
+-            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", f"0:a:{i}",
+-                   "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
+-        r = subprocess.run(cmd, capture_output=True)
+-        if r.returncode != 0:
+-            raise RuntimeError(f"ffmpeg failed on channel {i}: {r.stderr.decode(errors='replace')}")
+-        waves.append(np.frombuffer(r.stdout, dtype=np.float32).copy())
+-    return waves
++def _read_wav(path: Path) -> np.ndarray:
++    import soundfile as sf
++    x, sr = sf.read(str(path), dtype="float32", always_2d=False)
++    if x.ndim > 1:
++        x = x.mean(axis=1)
++    if sr != SR:
++        raise RuntimeError(f"{path.name} is {sr} Hz, expected {SR}")
++    return x
+ 
+ 
+-def rms_db(x: np.ndarray) -> float:
+-    if x.size == 0:
+-        return -120.0
+-    return 20.0 * math.log10(float(np.sqrt(np.mean(np.square(x, dtype=np.float64)))) + 1e-9)
++def load_source(src: Path, kind: str, args: argparse.Namespace) -> np.ndarray:
++    """mic.wav / nvda.wav of this recording (created by preprocess.split_one if missing or stale)."""
++    preprocess.split_one(src, args.mic_track, args.nvda_track, force=False)
++    return _read_wav(layout.wav_path(src, kind))
+ 
+ 
++# --------------------------------------------------------------------------- #
++# Segmentation
++# --------------------------------------------------------------------------- #
+ def split_chunks(x: np.ndarray, max_s: float, search_s: float = 4.0) -> list[tuple[int, int]]:
+-    """Chunk boundaries (sample idx). Each cut lands on the quietest 20 ms frame
+-    in the last `search_s` seconds before the length limit."""
++    """Hard-limit splitter: cuts at the quietest 20 ms frame in the last `search_s` seconds."""
+     n, max_n, frame = len(x), int(max_s * SR), int(0.02 * SR)
+     out, start = [], 0
+     while start < n:
+@@ -161,29 +161,86 @@ def split_chunks(x: np.ndarray, max_s: float, search_s: float = 4.0) -> list[tup
+     return out
+ 
+ 
++def segment_speech(x: np.ndarray, *, max_s: float, target_s: float, silence_db: float,
++                   min_gap_s: float = 0.5, min_speech_s: float = 0.2,
++                   pad_s: float = 0.15) -> list[tuple[int, int]]:
++    """Energy VAD -> speech regions -> packed into chunks of ~target_s at pauses.
++    Returns (start, end) sample indices. Silent stretches are not returned at all."""
++    frame = int(0.03 * SR)
++    nfr = len(x) // frame
++    if nfr == 0:
++        return []
++    f = x[: nfr * frame].reshape(nfr, frame).astype(np.float64)
++    e = 10.0 * np.log10(np.mean(f * f, axis=1) + 1e-12)
++    thr = max(silence_db, float(np.percentile(e, 10)) + 10.0)  # adapts to a noisy mic
++    idx = np.flatnonzero(e > thr)
++    if idx.size == 0:
++        return []
++
++    brk = np.flatnonzero(np.diff(idx) > 1)
++    starts = np.r_[idx[0], idx[brk + 1]]
++    ends = np.r_[idx[brk], idx[-1]] + 1
++
++    gap_f = max(1, int(min_gap_s * SR / frame))
++    merged: list[list[int]] = []
++    for s, en in zip(starts, ends):
++        if merged and s - merged[-1][1] < gap_f:
++            merged[-1][1] = int(en)
++        else:
++            merged.append([int(s), int(en)])
++
++    pad = int(pad_s * SR)
++    regions = [(max(0, s * frame - pad), min(len(x), en * frame + pad))
++               for s, en in merged if (en - s) * frame >= min_speech_s * SR]
++
++    target, max_n = int(target_s * SR), int(max_s * SR)
++    packed: list[list[int]] = []
++    for s, en in regions:
++        if packed and en - packed[-1][0] <= target:
++            packed[-1][1] = en
++        else:
++            packed.append([s, en])
++
++    out: list[tuple[int, int]] = []
++    for a, b in packed:
++        if b - a > max_n:
++            out += [(a + c, a + d) for c, d in split_chunks(x[a:b], max_s)]
++        else:
++            out.append((a, b))
++    return out
++
++
+ # --------------------------------------------------------------------------- #
+ # Device handling with CPU fallback
+ # --------------------------------------------------------------------------- #
+-def resolve_device(pref: str) -> str:
++def resolve_device(pref: str, gpu_ok: bool = True) -> str:
+     if pref == "cpu":
+         return "cpu"
++    if not gpu_ok:
++        log("this model runs through ONNX Runtime (no PyTorch), CPU only")
++        return "cpu"
+     import torch
+-    if torch.cuda.is_available():  # ROCm/HIP builds also report through the cuda API
+-        hip = getattr(torch.version, "hip", None)
++    hip = getattr(torch.version, "hip", None)
++    if not hip:
++        log(f"WARNING: torch {torch.__version__} is NOT a ROCm build (torch.version.hip is None). "
++            f"uv probably resolved torch from PyPI instead of the pytorch-rocm index - "
++            f"run `uv run scripts/check_rocm.py`.")
++    if torch.cuda.is_available():  # ROCm/HIP builds are exposed through the cuda API
+         log(f"GPU: {torch.cuda.get_device_name(0)} ({'ROCm/HIP ' + hip if hip else 'CUDA'})")
+         return "cuda"
+-    log("no usable GPU found by PyTorch (is this a ROCm build? see README) - using CPU")
++    log("PyTorch sees no usable GPU - using CPU")
+     return "cpu"
+ 
+ 
+ def _free_gpu() -> None:
+     gc.collect()
+-    try:
+-        import torch
+-        if torch.cuda.is_available():
+-            torch.cuda.empty_cache()
+-    except Exception:
+-        pass
++    if "torch" in sys.modules:
++        try:
++            import torch
++            if torch.cuda.is_available():
++                torch.cuda.empty_cache()
++        except Exception:  # noqa: BLE001
++            pass
+ 
+ 
+ class Engine:
+@@ -193,7 +250,7 @@ class Engine:
+         self.spec, self.args = spec, args
+         self.model_id = args.model_id or spec.default_model_id
+         self.fallback_ok = not args.no_cpu_fallback
+-        self.device = resolve_device(args.device)
++        self.device = resolve_device(args.device, spec.gpu)
+         self.fell_back = False
+         self.model: Any = None
+         self._load()
+@@ -223,7 +280,7 @@ class Engine:
+         except Exception as e:  # noqa: BLE001
+             if self.device == "cpu" or not self.fallback_ok:
+                 raise
+-            if "out of memory" in str(e).lower():  # transient OOM: flush and try once more on GPU
++            if "out of memory" in str(e).lower():  # transient OOM: flush and retry once on GPU
+                 _free_gpu()
+                 try:
+                     return self.spec.infer(self.model, wav, self.device, self.args)
+@@ -235,77 +292,143 @@ class Engine:
+ 
+ 
+ # --------------------------------------------------------------------------- #
+-# Output
++# Output (whisper.cpp-compatible, beside the recording)
+ # --------------------------------------------------------------------------- #
+-def ts(sec: float) -> str:
+-    sec = int(sec)
+-    return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+-
++def srt_ts(ms: int) -> str:
++    h, rem = divmod(int(ms), 3_600_000)
++    m, rem = divmod(rem, 60_000)
++    s, ms = divmod(rem, 1000)
++    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
++
++
++def _write_atomic(path: Path, text: str) -> None:
++    tmp = path.with_name(path.name + ".part")
++    tmp.write_text(text, encoding="utf-8")
++    tmp.replace(path)
++
++
++def is_up_to_date(args: argparse.Namespace, src: Path) -> bool:
++    marker = layout.engine_merged(src, args.tag, "txt")
++    return marker.is_file() and marker.stat().st_size > 0 and marker.stat().st_mtime >= src.stat().st_mtime
++
++
++def whispercpp_json(tag: str, model_id: str, segs: list[tuple[int, int, str]],
++                    language: Optional[str], meta: dict) -> dict:
++    return {
++        "model": {"type": tag, "id": model_id},
++        "params": {"language": language or "auto"},
++        "result": {"language": language or "auto"},
++        "transcription": [
++            {"timestamps": {"from": srt_ts(a), "to": srt_ts(b)},
++             "offsets": {"from": a, "to": b}, "text": " " + t}
++            for a, b, t in segs],
++        "pipeline": meta,  # extra block (device, rtf, ...) - ignored by whisper.cpp readers
++    }
+ 
+-def write_outputs(spec: ModelSpec, args: argparse.Namespace, engine: Engine, result: dict) -> Path:
+-    args.outdir.mkdir(parents=True, exist_ok=True)
+-    stem = f"{args.input.stem}.{spec.key}"
+-    json_path = args.outdir / f"{stem}.json"
+-    json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+ 
+-    merged = []
+-    for name, ch in result["channels"].items():
+-        (args.outdir / f"{stem}.{name}.txt").write_text(ch["text"] + "\n", encoding="utf-8")
+-        merged += [(s["start"], name, s["text"]) for s in ch["segments"]]
+-    merged.sort(key=lambda t: t[0])
+-    (args.outdir / f"{stem}.merged.txt").write_text(
+-        "\n".join(f"[{ts(s)}] {n}: {t}" for s, n, t in merged) + "\n", encoding="utf-8")
+-    return json_path
++def write_merged(out_dir: Path, stem: str, labelled: list[tuple[str, list[tuple[int, int, str]]]]) -> int:
++    """Same merge as whisperCPPPipeline.sh: drop annotation-only segments, sort by (start, source order)."""
++    items = []
++    for order, (label, segs) in enumerate(labelled):
++        for a, b, t in segs:
++            text = " ".join(t.split())
++            if text and not ANNOTATION.match(text):
++                items.append((a, b, order, label, text))
++    items.sort(key=lambda s: (s[0], s[2]))
++    srt = "".join(f"{i}\n{srt_ts(a)} --> {srt_ts(b)}\n[{lab}] {t}\n\n"
++                  for i, (a, b, _, lab, t) in enumerate(items, 1))
++    txt = "".join(f"[{lab}] {t}\n" for _, _, _, lab, t in items)
++    out_dir.mkdir(parents=True, exist_ok=True)
++    _write_atomic(out_dir / f"{stem}.merged.srt", srt)
++    _write_atomic(out_dir / f"{stem}.merged.txt", txt)  # marker last
++    return len(items)
+ 
+ 
+ # --------------------------------------------------------------------------- #
+-# Main driver
++# Per-file driver
+ # --------------------------------------------------------------------------- #
++def transcribe_source(engine: Engine, args: argparse.Namespace, wav: np.ndarray,
++                      label: str) -> tuple[list[tuple[int, int, str]], Optional[str], dict]:
++    dur = len(wav) / SR
++    bounds = segment_speech(wav, max_s=args.chunk_s, target_s=min(args.target_s, args.chunk_s),
++                            silence_db=args.silence_db, min_gap_s=args.min_gap_s)
++    speech_s = sum(b - a for a, b in bounds) / SR
++    log(f"[{label}] {dur:.0f}s of audio, {speech_s:.0f}s speech in {len(bounds)} chunk(s)")
++    segs: list[tuple[int, int, str]] = []
++    langs: Counter = Counter()
++    t0 = time.time()
++    for i, (a, b) in enumerate(bounds, 1):
++        text, info = engine.transcribe(wav[a:b])
++        info = info or {}
++        if info.get("language"):
++            langs[info["language"]] += 1
++        subs = info.get("segments")
++        if subs:  # model supplied its own finer timestamps
++            for s, e, t in subs:
++                if t.strip():
++                    segs.append((int((a / SR + s) * 1000), int((a / SR + e) * 1000), t.strip()))
++        elif text.strip():
++            segs.append((int(a / SR * 1000), int(b / SR * 1000), text.strip()))
++        if i % 10 == 0 or i == len(bounds):
++            log(f"[{label}] {i}/{len(bounds)} chunks ({engine.device})")
++    proc = time.time() - t0
++    meta = {"audio_s": round(dur, 2), "speech_s": round(speech_s, 2), "proc_s": round(proc, 2),
++            "rtf": round(proc / dur, 4) if dur else None}
++    return segs, (langs.most_common(1)[0][0] if langs else args.language), meta
++
++
++def process_file(spec: ModelSpec, args: argparse.Namespace, engine: Engine, src: Path) -> None:
++    out_dir = layout.engine_dir(src, args.tag)
++    out_dir.mkdir(parents=True, exist_ok=True)
++    plan = [("mic", args.mic_track, args.mic_label), ("nvda", args.nvda_track, args.nvda_label)]
++    labelled = []
++    for kind, track, label in plan:
++        wav = load_source(src, kind, args)
++        segs, lang, meta = transcribe_source(engine, args, wav, label)
++        del wav
++        meta.update({"source_file": src.name, "audio_stream": track, "label": label,
++                     "device": engine.device, "fell_back_to_cpu": engine.fell_back})
++        _write_atomic(layout.engine_json(src, args.tag, kind),
++                      json.dumps(whispercpp_json(args.tag, engine.model_id, segs, lang, meta),
++                                 ensure_ascii=False, indent=2))
++        labelled.append((label, segs))
++    n = write_merged(out_dir, src.stem, labelled)
++    log(f"merged {n} segments -> {out_dir}/{src.stem}.merged.txt / .merged.srt")
++
++
+ def run(spec: ModelSpec, argv: Optional[list[str]] = None) -> None:
+     args = build_parser(spec).parse_args(argv)
+     configure_env(args)
++    if args.mic_track == args.nvda_track or min(args.mic_track, args.nvda_track) < 0:
++        sys.exit("--mic-track and --nvda-track must be different non-negative integers")
++
++    files = layout.expand_inputs(args.inputs)
++    engine: Optional[Engine] = None
++    done, skipped, failed = 0, 0, []
++    t_all = time.time()
++
++    for src in files:
++        if not args.force and is_up_to_date(args, src):
++            log(f"skipping (already transcribed): {src.name}")
++            skipped += 1
++            continue
++        t0 = time.time()
++        log(f"transcribing: {src.name}")
++        try:
++            if args.force:
++                preprocess.split_one(src, args.mic_track, args.nvda_track, force=True)
++            if engine is None:
++                engine = Engine(spec, args)
++            process_file(spec, args, engine, src)
++            t = int(time.time() - t0)
++            log(f"finished {src.name} in {t // 60}m{t % 60:02d}s"
++                f" ({engine.device}{', fell back from GPU' if engine.fell_back else ''})")
++            done += 1
++        except Exception as e:  # noqa: BLE001
++            log(f"FAILED: {src.name}: {e}")
++            failed.append(src.name)
+ 
+-    names = [n.strip() for n in args.names.split(",")]
+-    if len(names) != args.n_channels:
+-        sys.exit(f"--names has {len(names)} entries but --n-channels is {args.n_channels}")
+-
+-    log(f"decoding {args.input} ({args.layout}, {args.n_channels} channels)")
+-    waves = decode_channels(args.input, args.layout, args.n_channels, args.stream)
+-
+-    engine = Engine(spec, args)
+-    result: dict = {
+-        "model": spec.key, "model_id": engine.model_id, "source": str(args.input),
+-        "layout": args.layout, "channels": {},
+-    }
+-
+-    for name, wav in zip(names, waves):
+-        dur = len(wav) / SR
+-        segments, t0 = [], time.time()
+-        bounds = split_chunks(wav, args.chunk_s)
+-        log(f"[{name}] {dur:.1f}s audio, {len(bounds)} chunk(s), level {rms_db(wav):.1f} dBFS")
+-        for i, (a, b) in enumerate(bounds, 1):
+-            chunk = wav[a:b]
+-            if rms_db(chunk) < args.silence_db:
+-                continue
+-            text, info = engine.transcribe(chunk)
+-            text = (text or "").strip()
+-            if text:
+-                seg = {"start": round(a / SR, 2), "end": round(b / SR, 2), "text": text}
+-                if info:
+-                    seg.update(info)
+-                segments.append(seg)
+-            log(f"[{name}] chunk {i}/{len(bounds)} done ({engine.device})")
+-        proc = time.time() - t0
+-        result["channels"][name] = {
+-            "text": " ".join(s["text"] for s in segments),
+-            "segments": segments,
+-            "audio_s": round(dur, 2),
+-            "proc_s": round(proc, 2),
+-            "rtf": round(proc / dur, 4) if dur else None,
+-        }
+-
+-    result["device"] = engine.device
+-    result["fell_back_to_cpu"] = engine.fell_back
+-    path = write_outputs(spec, args, engine, result)
+-    log(f"wrote {path} (+ per-channel and merged .txt) | final device: {engine.device}"
+-        f"{' (fell back)' if engine.fell_back else ''}")
++    t = int(time.time() - t_all)
++    log(f"done in {t // 60}m{t % 60:02d}s: {done} transcribed, {skipped} skipped, {len(failed)} failed")
++    if failed:
++        sys.exit(1)
+diff --git a/scripts/compare_models.py b/scripts/compare_models.py
+new file mode 100644
+index 0000000..3df942d
+--- /dev/null
++++ b/scripts/compare_models.py
+@@ -0,0 +1,233 @@
++#!/usr/bin/env python3
++"""Compare the transcripts different engines made of the same OBS recording.
++
++Reads each engine's sub folder of a recording (see layout.py):
++
++    <name>/whispercpp/<name>.mic.json, .nvda.json     whisper.cpp
++    <name>/whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/     the Python engines
++    <name>/final/                                       the fused result (opt in with --engines ...,final)
++
++and writes <name>/compare.md and <name>/compare.json.
++
++Two kinds of score, per source (mic / nvda):
++
++  * Against a reference (ground truth), if you give one: WER and CER, with the
++    substitution / deletion / insertion split. Put the correct text in
++    <name>/ref.mic.txt and <name>/ref.nvda.txt (auto-detected, in <name>/ or beside the recording) or pass --ref-mic/--ref-nvda.
++  * Without a reference: pairwise disagreement between the engines and each engine's
++    mean disagreement with all the others. The lowest is the "consensus" engine.
++    This is a proxy, not accuracy: if every engine makes the same mistake it is invisible.
++
++    uv run scripts/compare_models.py "2026-10-24 12-25-06.mkv"
++    uv run scripts/compare_models.py ~/Videos/recordings --engines qwen,granite,parakeet,final
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import re
++import sys
++from itertools import combinations
++from pathlib import Path
++
++from rapidfuzz.distance import Levenshtein
++
++import engines as engine_registry
++import layout
++from textnorm import norm_text
++
++ENGINES = engine_registry.ALL_TAGS + ["final"]
++DEFAULT_ENGINES = engine_registry.ALL_TAGS
++KINDS = layout.KINDS
++ANNOTATION = re.compile(r"^\s*[\[\(].*[\]\)]\s*$")
++
++
++# ----------------------------------------------------------------------------- #
++# Loading
++# ----------------------------------------------------------------------------- #
++def load_json(path: Path) -> tuple[str, dict]:
++    data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
++    parts = []
++    for seg in data.get("transcription", []):
++        t = " ".join(seg.get("text", "").split())
++        if t and not ANNOTATION.match(t):
++            parts.append(t)
++    return " ".join(parts), data.get("pipeline", {})
++
++
++# ----------------------------------------------------------------------------- #
++# Text normalisation + metrics
++# ----------------------------------------------------------------------------- #
++def norm(text: str) -> str:
++    return norm_text(text)
++
++
++def error_counts(ref: list, hyp: list) -> tuple[int, int, int]:
++    ops = Levenshtein.editops(ref, hyp)
++    s = sum(1 for o in ops if o.tag == "replace")
++    d = sum(1 for o in ops if o.tag == "delete")
++    i = sum(1 for o in ops if o.tag == "insert")
++    return s, d, i
++
++
++def score_vs_reference(ref_text: str, hyp_text: str) -> dict:
++    r, h = norm(ref_text), norm(hyp_text)
++    rw, hw = r.split(), h.split()
++    s, d, i = error_counts(rw, hw)
++    cer_dist = Levenshtein.distance(r, h)
++    return {
++        "ref_words": len(rw),
++        "wer": round((s + d + i) / len(rw), 4) if rw else None,
++        "subs": s, "dels": d, "ins": i,
++        "cer": round(cer_dist / len(r), 4) if r else None,
++    }
++
++
++def disagreement(a_text: str, b_text: str) -> float | None:
++    a, b = norm(a_text).split(), norm(b_text).split()
++    if not a and not b:
++        return 0.0
++    return Levenshtein.distance(a, b) / max(1.0, (len(a) + len(b)) / 2)
++
++
++# ----------------------------------------------------------------------------- #
++# One recording
++# ----------------------------------------------------------------------------- #
++def compare_recording(src: Path, engines: list[str], ref_paths: dict[str, Path | None]) -> dict | None:
++    texts: dict[str, dict[str, str]] = {k: {} for k in KINDS}
++    meta: dict[str, dict[str, dict]] = {k: {} for k in KINDS}
++    for eng in engines:
++        for kind in KINDS:
++            p = layout.find_engine_json(src, eng, kind)
++            if p is not None:
++                texts[kind][eng], meta[kind][eng] = load_json(p)
++
++    result: dict = {"recording": src.name, "sources": {}}
++    for kind in KINDS:
++        have = texts[kind]
++        if len(have) < 2 and not ref_paths.get(kind):
++            continue
++        entry: dict = {"engines": sorted(have), "scores": {}, "pairwise": {}}
++
++        ref_file = ref_paths.get(kind)
++        if not ref_file:
++            ref_file = next((p for p in (layout.rec_dir(src) / f"ref.{kind}.txt",
++                                         src.parent / f"{src.stem}.ref.{kind}.txt") if p.is_file()),
++                            layout.rec_dir(src) / f"ref.{kind}.txt")
++        ref_text = ref_file.read_text(encoding="utf-8") if ref_file.is_file() else None
++        entry["reference"] = ref_file.name if ref_text is not None else None
++
++        for eng, txt in have.items():
++            m = meta[kind].get(eng, {})
++            sc = {"words": len(norm(txt).split()), "rtf": m.get("rtf"), "device": m.get("device"),
++                  "fell_back_to_cpu": m.get("fell_back_to_cpu")}
++            if ref_text is not None:
++                sc.update(score_vs_reference(ref_text, txt))
++            entry["scores"][eng] = sc
++
++        for a, b in combinations(sorted(have), 2):
++            entry["pairwise"][f"{a}|{b}"] = round(disagreement(have[a], have[b]) or 0.0, 4)
++        if len(have) >= 2:
++            for eng in have:
++                others = [v for k, v in entry["pairwise"].items() if eng in k.split("|")]
++                entry["scores"][eng]["consensus_disagreement"] = round(sum(others) / len(others), 4)
++            entry["closest_to_consensus"] = min(have, key=lambda e: entry["scores"][e]["consensus_disagreement"])
++        if ref_text is not None:
++            entry["best_vs_reference"] = min(
++                (e for e in have if entry["scores"][e].get("wer") is not None),
++                key=lambda e: entry["scores"][e]["wer"], default=None)
++        result["sources"][kind] = entry
++    return result if result["sources"] else None
++
++
++# ----------------------------------------------------------------------------- #
++# Report
++# ----------------------------------------------------------------------------- #
++def pct(x) -> str:
++    return "-" if x is None else f"{x * 100:.1f}%"
++
++
++def render_md(res: dict, labels: dict[str, str]) -> str:
++    out = [f"# Transcript comparison: {res['recording']}", ""]
++    for kind, entry in res["sources"].items():
++        out.append(f"## {labels.get(kind, kind)} ({kind})")
++        out.append("")
++        has_ref = entry.get("reference") is not None
++        head = ["Engine", "Words"]
++        if has_ref:
++            head += ["WER", "CER", "S/D/I"]
++        head += ["Disagreement vs others", "RTF", "Device"]
++        out.append("| " + " | ".join(head) + " |")
++        out.append("|" + "|".join("---" for _ in head) + "|")
++        order = sorted(entry["scores"], key=lambda e: (entry["scores"][e].get("wer") if has_ref
++                                                       else entry["scores"][e].get("consensus_disagreement", 9)) or 0)
++        for eng in order:
++            s = entry["scores"][eng]
++            row = [eng, str(s["words"])]
++            if has_ref:
++                row += [pct(s.get("wer")), pct(s.get("cer")),
++                        f"{s.get('subs', 0)}/{s.get('dels', 0)}/{s.get('ins', 0)}"]
++            dev = s.get("device") or "?"
++            if s.get("fell_back_to_cpu"):
++                dev += " (fell back)"
++            row += [pct(s.get("consensus_disagreement")),
++                    "-" if s.get("rtf") is None else f"{s['rtf']:.3f}", dev]
++            out.append("| " + " | ".join(row) + " |")
++        out.append("")
++        if has_ref and entry.get("best_vs_reference"):
++            out.append(f"Lowest WER vs `{entry['reference']}`: **{entry['best_vs_reference']}**.")
++        if entry.get("closest_to_consensus"):
++            out.append(f"Closest to the other engines: **{entry['closest_to_consensus']}**.")
++        if entry["pairwise"]:
++            out += ["", "Pairwise disagreement (word edit distance / mean length):", ""]
++            out += [f"- {k.replace('|', ' vs ')}: {pct(v)}" for k, v in sorted(entry["pairwise"].items(), key=lambda kv: kv[1])]
++        out.append("")
++    out += ["---",
++            "Text is lower-cased and stripped of punctuation before scoring, so punctuation and "
++            "capitalisation differences are ignored. Numbers 0-99 are spelled out, so \"20\" "
++            "and \"twenty\" agree; larger numbers are not normalised. *Disagreement* measures how much an engine differs from the others, "
++            "not whether it is right. RTF = processing time / audio time (blank for whisper.cpp, "
++            "which does not record it)."]
++    return "\n".join(out) + "\n"
++
++
++# ----------------------------------------------------------------------------- #
++def main() -> None:
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("inputs", nargs="+", type=Path, help=".mkv file(s) and/or folder(s) of them")
++    ap.add_argument("--engines", default=",".join(DEFAULT_ENGINES),
++                    help=f"comma-separated subset of: {', '.join(ENGINES)}")
++    ap.add_argument("--ref-mic", type=Path, default=None, help="ground-truth text for the mic track")
++    ap.add_argument("--ref-nvda", type=Path, default=None, help="ground-truth text for the screen reader track")
++    ap.add_argument("--mic-label", default="MRH")
++    ap.add_argument("--nvda-label", default="NVDA")
++    args = ap.parse_args()
++
++    engines = [e.strip() for e in args.engines.split(",") if e.strip()]
++    unknown = [e for e in engines if e not in ENGINES]
++    if unknown:  # custom engine folders are fine; just say so
++        print(f"note: not built-in engines (looking for their folders anyway): {', '.join(unknown)}",
++              file=sys.stderr)
++
++    files = layout.expand_inputs(args.inputs)
++
++    labels = {"mic": args.mic_label, "nvda": args.nvda_label}
++    refs = {"mic": args.ref_mic, "nvda": args.ref_nvda}
++    wrote = 0
++    for src in files:
++        res = compare_recording(src, engines, refs if len(files) == 1 else {})
++        if not res:
++            print(f"{src.name}: fewer than two engines have output next to it - nothing to compare", file=sys.stderr)
++            continue
++        layout.rec_dir(src).mkdir(parents=True, exist_ok=True)
++        (layout.rec_dir(src) / "compare.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
++        md = render_md(res, labels)
++        (layout.rec_dir(src) / "compare.md").write_text(md, encoding="utf-8")
++        print(md)
++        wrote += 1
++    if not wrote:
++        print("nothing to compare yet (an engine needs output for at least two engines)", file=sys.stderr)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/engines.py b/scripts/engines.py
+new file mode 100644
+index 0000000..bd118d6
+--- /dev/null
++++ b/scripts/engines.py
+@@ -0,0 +1,37 @@
++"""The engines the pipeline knows about. `tag` is the sub-folder name under <recording>/ ."""
++from __future__ import annotations
++
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class EngineDef:
++    tag: str
++    kind: str                 # "whispercpp" (external binary) or "python" (scripts/<script>)
++    script: str = ""
++    args: tuple = ()          # extra CLI args; every recording is English
++    note: str = ""
++
++
++ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
++    EngineDef("whispercpp", "whispercpp", note="whisper.cpp, ggml large-v3 (needs --whisper-home)"),
++    EngineDef("whisper", "python", "whisper_pipeline.py", ("--language", "en"),
++              "OpenAI Whisper large-v3, PyTorch"),
++    EngineDef("qwen", "python", "qwen_pipeline.py", ("--language", "English"),
++              "Qwen3-ASR 1.7B"),
++    EngineDef("granite", "python", "granite_pipeline.py", (),
++              "IBM Granite Speech 5.0 2B (Oct 2026)"),
++    EngineDef("granite41", "python", "granite_pipeline.py",
++              ("--model-id", "ibm-granite/granite-speech-4.1-2b"),
++              "IBM Granite Speech 4.1 2B"),
++    EngineDef("parakeet", "python", "parakeet_pipeline.py", (),
++              "NVIDIA Parakeet TDT 0.6B v2 (English), ONNX, CPU"),
++    EngineDef("kyutai", "python", "kyutai_pipeline.py", (),
++              "Kyutai STT 2.6B (English)"),
++]}
++
++ALL_TAGS = list(ENGINES)
++
++# Prior used ONLY to break ties and as a fallback: roughly the order of English accuracy on the
++# Open ASR Leaderboard. It never overrides a clear majority.
++PRIORITY = ["granite41", "qwen", "granite", "parakeet", "kyutai", "whisper", "whispercpp"]
+diff --git a/scripts/fuse_transcripts.py b/scripts/fuse_transcripts.py
+new file mode 100644
+index 0000000..78dd424
+--- /dev/null
++++ b/scripts/fuse_transcripts.py
+@@ -0,0 +1,518 @@
++#!/usr/bin/env python3
++"""Fuse the transcripts of all engines into one final transcript per recording.
++
++    uv run scripts/fuse_transcripts.py ~/Videos/recordings
++    uv run scripts/fuse_transcripts.py talk.mkv --judge granite
++
++Reads every engine sub folder of a recording (<name>/<engine>/<name>.mic.json, .nvda.json) and
++writes, beside the recording:
++
++    <name>.final.txt     [MRH] / [NVDA] lines, ordered by time
++    <name>.final.srt
++and, inside <name>/final/, the per-track JSON plus decisions.json (every disagreement, the
++votes, who decided, and with what confidence).
++
++HOW THE TRUTH IS DECIDED (agreement first, LLM only to break real ties)
++
++  1. Each track (mic, nvda) is fused separately: the engines' timelines cannot be lined up as
++     interleaved transcripts, but each track on its own can be aligned word by word.
++  2. Text is normalised (case, punctuation, hyphens ignored; "1" == "one") and every engine is
++     aligned to a pivot: the engine that agrees most with all the others (the medoid).
++  3. Wherever any engine differs from the pivot, the differing stretch becomes a *region*. Outside
++     regions all engines agree, so that text is accepted as is.
++  4. Inside a region, every engine casts one vote for the reading it produced.
++       - a reading with a strict majority (> half of the engines) wins, no LLM involved;
++       - otherwise the region is contested and a small LLM (Qwen3 or Granite) is shown the
++         surrounding agreed text and the competing readings with their vote counts. It cannot
++         write anything new: it can only pick one of the readings, scored from its next-token
++         probabilities over the option letters, averaged over two option orders to cancel
++         position bias. If it is not confident (< --min-conf) the plurality reading wins, ties
++         broken by an accuracy prior (granite41 > qwen > ... > whisper.cpp).
++  5. Punctuation and capitalisation come from the engine that formats best; segment timing comes
++     from the engine with the finest segments.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import math
++import re
++import sys
++import time
++from collections import defaultdict
++from dataclasses import dataclass
++from pathlib import Path
++from typing import Optional
++
++from rapidfuzz.distance import Levenshtein
++
++import common
++import engines
++import layout
++from textnorm import Unit, units_from_segments
++
++JUDGES = {
++    "qwen": "Qwen/Qwen3-1.7B",
++    "qwen-4b": "Qwen/Qwen3-4B",
++    "granite": "ibm-granite/granite-4.0-micro",
++}
++HINTS = {
++    "mic": "a person speaking naturally while working at a computer",
++    "nvda": "a screen reader (synthetic computer voice) reading out interface text such as "
++            "headings, links, buttons, form fields and menu items",
++}
++LETTERS = "ABCDEFGH"
++
++
++def log(*a) -> None:
++    print("[fuse]", *a, file=sys.stderr, flush=True)
++
++
++# --------------------------------------------------------------------------- #
++# Candidates
++# --------------------------------------------------------------------------- #
++@dataclass
++class Cand:
++    tag: str
++    units: list[Unit]
++    segs: list[tuple[int, int, str]]     # (start_ms, end_ms, text); Unit.seg indexes into this
++    fmt: float                            # how much punctuation / capitalisation the text has
++
++    @property
++    def norm(self) -> list[str]:
++        return [u.norm for u in self.units]
++
++
++def load_candidate(src: Path, tag: str, kind: str) -> Optional[Cand]:
++    path = layout.find_engine_json(src, tag, kind)
++    if path is None:
++        return None
++    data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
++    segs = []
++    for s in data.get("transcription", []):
++        text = " ".join(s.get("text", "").split())
++        if text and not common.ANNOTATION.match(text):
++            off = s["offsets"]
++            segs.append((int(off["from"]), int(off["to"]), text))
++    units = units_from_segments([t for _, _, t in segs])
++    if not units:
++        return None
++    fmt = sum(1 for u in units if re.search(r"[.,!?;:]", u.surface) or u.surface[:1].isupper()) / len(units)
++    return Cand(tag, units, segs, fmt)
++
++
++# --------------------------------------------------------------------------- #
++# Alignment
++# --------------------------------------------------------------------------- #
++def align(a: list[str], b: list[str]) -> list[tuple[str, int, int, int, int]]:
++    return [(o.tag, o.src_start, o.src_end, o.dest_start, o.dest_end) for o in Levenshtein.opcodes(a, b)]
++
++
++def boundary_maps(n: int, ops) -> tuple[list, list]:
++    """For every pivot boundary position p (0..n): lo[p] / hi[p] = the candidate index just before /
++    after any words the candidate inserted at p. Positions strictly inside a differing block are
++    left None (regions never start or end there)."""
++    lo: list = [None] * (n + 1)
++    hi: list = [None] * (n + 1)
++    for tag, i1, i2, j1, j2 in ops:
++        if tag == "equal":
++            for k in range(i2 - i1 + 1):
++                if lo[i1 + k] is None:
++                    lo[i1 + k] = j1 + k
++                hi[i1 + k] = j1 + k
++        elif tag == "insert":
++            if lo[i1] is None:
++                lo[i1] = j1
++            hi[i1] = j2
++        else:  # replace / delete
++            if lo[i1] is None:
++                lo[i1] = j1
++            hi[i1] = j1
++            if lo[i2] is None:
++                lo[i2] = j2
++            hi[i2] = j2
++    return lo, hi
++
++
++def find_regions(all_ops) -> list[tuple[int, int]]:
++    iv = sorted((i1, i2) for ops in all_ops for tag, i1, i2, _, _ in ops if tag != "equal")
++    regions: list[list[int]] = []
++    for a, b in iv:
++        if regions and a <= regions[-1][1]:
++            regions[-1][1] = max(regions[-1][1], b)
++        else:
++            regions.append([a, b])
++    return [(a, b) for a, b in regions]
++
++
++def choose_pivot(cands: list[Cand], rank: dict[str, int]) -> int:
++    if len(cands) == 1:
++        return 0
++    norms = [c.norm for c in cands]
++    totals = []
++    for i in range(len(cands)):
++        totals.append(sum(Levenshtein.distance(norms[i], norms[j]) for j in range(len(cands)) if j != i))
++    return min(range(len(cands)), key=lambda i: (totals[i], rank.get(cands[i].tag, 99)))
++
++
++# --------------------------------------------------------------------------- #
++# The LLM judge
++# --------------------------------------------------------------------------- #
++def build_messages(hint: str, left: str, right: str, options: list[tuple[str, int]], n_total: int) -> list[dict]:
++    lines = []
++    for letter, (text, votes) in zip(LETTERS, options):
++        shown = f'"{text}"' if text else "(nothing - these words are absent)"
++        lines.append(f"{letter}) {shown}   [{votes} of {n_total} transcripts]")
++    user = (
++        f"Several speech-recognition systems transcribed the same English audio ({hint}). "
++        f"They disagree about one passage.\n\n"
++        f'Text before the passage: "...{left}"\n'
++        f'Text after the passage: "{right}..."\n\n'
++        "Candidate readings of the passage:\n" + "\n".join(lines) + "\n\n"
++        "Which reading is what the speaker most likely said? Use the surrounding text for grammar "
++        "and meaning. Agreement between transcripts is evidence, but a reading that most systems "
++        "produced can still be wrong if it makes no sense here. "
++        "Answer with the single letter of the best reading and nothing else.")
++    return [{"role": "system", "content": "You are a careful proofreader of speech-recognition output."},
++            {"role": "user", "content": user}]
++
++
++class Judge:
++    """Small instruct LLM used as a constrained decision maker: it never generates text, it only
++    scores the option letters. ROCm GPU first, CPU fallback."""
++
++    def __init__(self, model_id: str, device_pref: str = "auto", cpu_fallback: bool = True):
++        self.model_id, self.device_pref, self.cpu_fallback = model_id, device_pref, cpu_fallback
++        self.model = self.tok = None
++        self.device = None
++        self.fell_back = False
++
++    def _load(self) -> None:
++        import torch
++        from transformers import AutoModelForCausalLM, AutoTokenizer
++
++        if self.device is None:
++            self.device = common.resolve_device(self.device_pref)
++        while True:
++            try:
++                t0 = time.time()
++                self.tok = AutoTokenizer.from_pretrained(self.model_id)
++                dtype = torch.bfloat16 if self.device == "cuda" else torch.float32
++                self.model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype=dtype)
++                self.model.to(self.device).eval()
++                log(f"judge {self.model_id} loaded on {self.device} in {time.time() - t0:.1f}s")
++                return
++            except Exception as e:  # noqa: BLE001
++                if self.device == "cpu" or not self.cpu_fallback:
++                    raise
++                self._to_cpu(f"load failed: {type(e).__name__}: {e}")
++
++    def _to_cpu(self, why: str) -> None:
++        log(f"GPU problem ({why}) -> judge falls back to CPU")
++        self.model = None
++        common._free_gpu()
++        self.device, self.fell_back = "cpu", True
++
++    def _letter_probs(self, messages: list[dict], k: int) -> list[float]:
++        import torch
++
++        try:
++            text = self.tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
++                                                enable_thinking=False)  # Qwen3: no <think> phase
++        except TypeError:
++            text = self.tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
++        ids = self.tok(text, return_tensors="pt").to(self.device)
++        with torch.inference_mode():
++            logits = self.model(**ids).logits[0, -1]
++        letter_ids = [self.tok.encode(L, add_special_tokens=False)[0] for L in LETTERS[:k]]
++        return torch.softmax(logits[letter_ids].float(), dim=-1).tolist()
++
++    def score(self, hint: str, left: str, right: str, options: list[tuple[str, int]], n_total: int) -> list[float]:
++        if self.model is None:
++            self._load()
++        k = len(options)
++        orders = [list(range(k)), list(range(k))[::-1]]  # two orders cancel position bias
++        probs = [0.0] * k
++        for order in orders:
++            shown = [options[i] for i in order]
++            msgs = build_messages(hint, left, right, shown, n_total)
++            try:
++                p = self._letter_probs(msgs, k)
++            except Exception as e:  # noqa: BLE001
++                if self.device == "cpu" or not self.cpu_fallback:
++                    raise
++                self._to_cpu(f"inference failed: {type(e).__name__}: {e}")
++                self._load()
++                p = self._letter_probs(msgs, k)
++            for pos, i in enumerate(order):
++                probs[i] += p[pos] / len(orders)
++        return probs
++
++
++# --------------------------------------------------------------------------- #
++# Fusion of one track
++# --------------------------------------------------------------------------- #
++def span_text(units: list[Unit]) -> str:
++    return " ".join(u.surface for u in units)
++
++
++def fuse_track(cands: list[Cand], judge, hint: str, rank: dict[str, int], min_conf: float = 0.5,
++               judge_all: bool = False, ctx_words: int = 14, max_options: int = 5):
++    """Returns (segments[(start_ms, end_ms, text)], report dict)."""
++    n_total = len(cands)
++    report: dict = {"engines": [c.tag for c in cands], "regions": [], "counts": defaultdict(int)}
++
++    if n_total == 1:
++        report["note"] = "only one engine had output for this track: copied unchanged"
++        report["counts"] = dict(report["counts"])
++        return list(cands[0].segs), report
++
++    pi = choose_pivot(cands, rank)
++    pivot = cands[pi]
++    pn = pivot.norm
++    n = len(pn)
++    report["pivot"] = pivot.tag
++
++    maps: dict[int, tuple[list, list]] = {}
++    all_ops = []
++    for ci, c in enumerate(cands):
++        if ci == pi:
++            continue
++        ops = align(pn, c.norm)
++        all_ops.append(ops)
++        maps[ci] = boundary_maps(n, ops)
++    regions = find_regions(all_ops)
++
++    surface_order = sorted(range(n_total), key=lambda i: (-cands[i].fmt, rank.get(cands[i].tag, 99)))
++    donor = surface_order[0]
++    report["surface_from"] = cands[donor].tag
++
++    def cand_span(ci: int, a: int, b: int) -> Optional[list[Unit]]:
++        if ci == pi:
++            return pivot.units[a:b]
++        lo, hi = maps[ci]
++        if lo[a] is None or hi[b] is None or lo[a] > hi[b]:
++            return None
++        return cands[ci].units[lo[a]:hi[b]]
++
++    def pivot_surface(i: int) -> str:
++        if donor == pi:
++            return pivot.units[i].surface
++        j = maps[donor][0][i]
++        return cands[donor].units[j].surface if j is not None else pivot.units[i].surface
++
++    out: list[tuple[str, str]] = []  # (norm, surface)
++    idx = 0
++    for a, b in regions:
++        for i in range(idx, a):
++            out.append((pn[i], pivot_surface(i)))
++        idx = b
++
++        votes: dict[tuple, list[int]] = defaultdict(list)
++        spans: dict[int, list[Unit]] = {}
++        for ci in range(n_total):
++            sp = cand_span(ci, a, b)
++            if sp is None:
++                continue
++            spans[ci] = sp
++            votes[tuple(u.norm for u in sp)].append(ci)
++
++        ranked = sorted(votes.items(), key=lambda kv: (-len(kv[1]), min(rank.get(cands[c].tag, 99) for c in kv[1])))
++        top_key, top_voters = ranked[0]
++        left = " ".join(s for _, s in out[-ctx_words:])
++        right = " ".join(pivot_surface(i) for i in range(b, min(n, b + ctx_words)))
++        method, probs, chosen_key = "majority", None, top_key
++
++        voters_total = sum(len(v) for v in votes.values())
++        majority = len(top_voters) > voters_total / 2
++        if len(ranked) > 1 and (judge_all or not majority) and judge is not None:
++            options = ranked[:max_options]
++            texts = []
++            for key, voters in options:
++                best = min(voters, key=lambda c: surface_order.index(c))
++                texts.append((span_text(spans[best]), len(voters)))
++            probs = judge.score(hint, left, right, texts, voters_total)
++            k = max(range(len(options)), key=lambda i: probs[i])
++            if probs[k] >= min_conf:
++                chosen_key, method = options[k][0], "llm"
++            else:
++                method = "fallback-plurality"
++        elif len(ranked) > 1 and not majority:
++            method = "plurality" if len(top_voters) > len(ranked[1][1]) else "priority"
++        elif len(ranked) == 1:
++            method = "unanimous"
++
++        winners = votes[chosen_key]
++        rep = min(winners, key=lambda c: surface_order.index(c))
++        for u in spans[rep]:
++            out.append((u.norm, u.surface))
++        report["counts"][method] += 1
++        pivot_t = pivot.segs[pivot.units[min(a, n - 1)].seg][0] if n else 0
++        report["regions"].append({
++            "t_ms": pivot_t, "left": left, "right": right, "method": method,
++            "chosen": " ".join(chosen_key),
++            "variants": [{"text": " ".join(k), "votes": len(v), "engines": [cands[c].tag for c in v]}
++                         for k, v in ranked],
++            **({"llm_probs": [round(p, 3) for p in probs]} if probs else {}),
++        })
++    for i in range(idx, n):
++        out.append((pn[i], pivot_surface(i)))
++
++    report["counts"] = dict(report["counts"])
++    report["units"] = len(out)
++    return assign_times(out, cands), report
++
++
++def assign_times(out: list[tuple[str, str]], cands: list[Cand]) -> list[tuple[int, int, str]]:
++    """Give the fused words the segment timing of the engine with the finest segments."""
++    ref = max(cands, key=lambda c: len(c.segs))
++    if not out:
++        return []
++    fused_norm = [w for w, _ in out]
++    seg_of: list = [None] * len(out)
++    for tag, i1, i2, j1, j2 in align(fused_norm, ref.norm):
++        if tag in ("equal", "replace"):
++            for k in range(i1, i2):
++                seg_of[k] = ref.units[min(j1 + (k - i1), j2 - 1)].seg
++    last = None
++    for k in range(len(out)):
++        if seg_of[k] is None:
++            seg_of[k] = last
++        else:
++            last = seg_of[k]
++    first = next((s for s in seg_of if s is not None), 0)
++    m = 0
++    for k in range(len(out)):
++        seg_of[k] = max(first if seg_of[k] is None else seg_of[k], m)
++        m = seg_of[k]
++
++    segs: list[tuple[int, int, str]] = []
++    k = 0
++    while k < len(out):
++        s = seg_of[k]
++        words = []
++        while k < len(out) and seg_of[k] == s:
++            words.append(out[k][1])
++            k += 1
++        start, end, _ = ref.segs[s]
++        segs.append((start, end, " ".join(words)))
++    return segs
++
++
++# --------------------------------------------------------------------------- #
++# Per recording
++# --------------------------------------------------------------------------- #
++def inputs_newest(src: Path, tags: list[str]) -> float:
++    m = src.stat().st_mtime
++    for t in tags:
++        for kind in layout.KINDS:
++            p = layout.find_engine_json(src, t, kind)
++            if p:
++                m = max(m, p.stat().st_mtime)
++    return m
++
++
++def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
++    tags = args.engines
++    rank = {t: i for i, t in enumerate(args.priority)}
++    labels = {"mic": args.mic_label, "nvda": args.nvda_label}
++    hints = {"mic": args.hint_mic, "nvda": args.hint_nvda}
++    final_dir = layout.rec_dir(src) / "final"
++
++    if (not args.force and layout.final_txt(src).is_file()
++            and layout.final_txt(src).stat().st_mtime >= inputs_newest(src, tags)):
++        log(f"skipping (final is up to date): {src.name}")
++        return None
++
++    labelled, decisions = [], {}
++    final_dir.mkdir(parents=True, exist_ok=True)
++    for kind in layout.KINDS:
++        cands = [c for c in (load_candidate(src, t, kind) for t in tags) if c is not None]
++        if not cands:
++            log(f"{src.name} [{labels[kind]}]: no engine output found, skipping this track")
++            continue
++        log(f"{src.name} [{labels[kind]}]: fusing {len(cands)} engine(s): {', '.join(c.tag for c in cands)}")
++        segs, rep = fuse_track(cands, get_judge() if not args.no_llm else None, hints[kind], rank,
++                               args.min_conf, args.judge_all, args.context_words, args.max_options)
++        log(f"{src.name} [{labels[kind]}]: {len(rep.get('regions', []))} disagreement region(s) "
++            f"{dict(rep['counts'])}")
++        meta = {"label": labels[kind], "fused_from": rep["engines"], "judge": None if args.no_llm else args.judge_id,
++                "counts": rep["counts"]}
++        common._write_atomic(layout.engine_json(src, "final", kind),
++                             json.dumps(common.whispercpp_json("final", args.judge_id, segs, "en", meta),
++                                        ensure_ascii=False, indent=2))
++        labelled.append((labels[kind], segs))
++        decisions[kind] = rep
++
++    if not labelled:
++        return None
++    common.write_merged(final_dir, src.stem, labelled)
++    for ext, dst in (("txt", layout.final_txt(src)), ("srt", layout.final_srt(src))):
++        common._write_atomic(dst, layout.engine_merged(src, "final", ext).read_text(encoding="utf-8"))
++    common._write_atomic(final_dir / "decisions.json", json.dumps(
++        {"recording": src.name, "judge": None if args.no_llm else args.judge_id, "min_conf": args.min_conf,
++         "tracks": decisions}, ensure_ascii=False, indent=2))
++    log(f"wrote {layout.final_txt(src)}")
++    return decisions
++
++
++def build_parser() -> argparse.ArgumentParser:
++    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    p.add_argument("inputs", nargs="+", type=Path, help="recording(s) and/or folder(s) of them")
++    p.add_argument("--engines", default=",".join(engines.ALL_TAGS),
++                   help="comma-separated engine folders to use (those with no output are ignored)")
++    p.add_argument("--priority", default=",".join(engines.PRIORITY),
++                   help="accuracy prior for ties/fallbacks, best first")
++    p.add_argument("--judge", default="qwen",
++                   help=f"LLM decision maker: {', '.join(JUDGES)} or any Hugging Face causal-LM id")
++    p.add_argument("--no-llm", action="store_true", help="majority/priority only, never load an LLM")
++    p.add_argument("--judge-all", action="store_true",
++                   help="also send regions that have a majority to the LLM (it may then overrule it)")
++    p.add_argument("--min-conf", type=float, default=0.5,
++                   help="minimum LLM probability to accept its pick; otherwise plurality/priority decides")
++    p.add_argument("--context-words", type=int, default=14)
++    p.add_argument("--max-options", type=int, default=5)
++    p.add_argument("--mic-label", default="MRH")
++    p.add_argument("--nvda-label", default="NVDA")
++    p.add_argument("--hint-mic", default=HINTS["mic"], help="what the mic track contains (shown to the LLM)")
++    p.add_argument("--hint-nvda", default=HINTS["nvda"], help="what the nvda track contains (shown to the LLM)")
++    p.add_argument("--force", action="store_true")
++    g = p.add_argument_group("device (for the LLM)")
++    g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto")
++    g.add_argument("--no-cpu-fallback", action="store_true")
++    g.add_argument("--gpu-index", type=int, default=None)
++    g.add_argument("--hsa-override", default=None, metavar="X.Y.Z")
++    return p
++
++
++def run(argv: Optional[list[str]] = None, judge_factory=None) -> int:
++    args = build_parser().parse_args(argv)
++    common.configure_env(args)
++    args.engines = [e.strip() for e in args.engines.split(",") if e.strip()]
++    args.priority = [e.strip() for e in args.priority.split(",") if e.strip()]
++    args.judge_id = JUDGES.get(args.judge, args.judge)
++
++    holder: dict = {}
++
++    def get_judge():
++        if "j" not in holder:
++            holder["j"] = (judge_factory(args) if judge_factory
++                           else Judge(args.judge_id, args.device, not args.no_cpu_fallback))
++        return holder["j"]
++
++    done = 0
++    for src in layout.expand_inputs(args.inputs):
++        if src.suffix.lower() == ".mp4" and src.with_suffix(".mkv").exists():
++            continue
++        try:
++            if fuse_recording(src, args, get_judge) is not None:
++                done += 1
++        except Exception as e:  # noqa: BLE001
++            log(f"FAILED: {src.name}: {type(e).__name__}: {e}")
++            return 1
++    log(f"done: {done} recording(s) fused")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(run())
+diff --git a/scripts/granite_pipeline.py b/scripts/granite_pipeline.py
+index 6ab69df..f683b80 100644
+--- a/scripts/granite_pipeline.py
++++ b/scripts/granite_pipeline.py
+@@ -1,15 +1,13 @@
+ #!/usr/bin/env python3
+-"""3-channel transcription (and optional speech translation) with IBM Granite Speech 5.0 2B.
++"""Transcribe (or translate) OBS multitrack .mkv files with IBM Granite Speech 5.0 2B.
+ 
+ Model:    ibm-granite/granite-speech-5.0-2b  (released 2026-10-20, Apache 2.0)
+           ASR: English, French, German, Spanish, Portuguese, Japanese
+           Translation: those languages <-> English, plus English -> Italian / Mandarin
+ Backend:  Transformers (AutoModelForSpeechSeq2Seq). IBM recommends segments up to ~2 min.
+-Note:     --model-id ibm-granite/granite-speech-5.0-470m-turboctc is the much faster
+-          (but ASR-only, 7-language) sibling released/updated 2026-10-21.
+ 
+-    python granite_pipeline.py session.wav --names host,guest,game
+-    python granite_pipeline.py session.wav --language German --translate-to English
++    uv run scripts/granite_pipeline.py ~/Videos/recordings
++    uv run scripts/granite_pipeline.py talk.mkv --language German --translate-to English
+ """
+ from common import ModelSpec, run
+ 
+diff --git a/scripts/kyutai_pipeline.py b/scripts/kyutai_pipeline.py
+new file mode 100644
+index 0000000..e3e1b80
+--- /dev/null
++++ b/scripts/kyutai_pipeline.py
+@@ -0,0 +1,56 @@
++#!/usr/bin/env python3
++"""Transcribe recordings with Kyutai STT 2.6B English (Open ASR leaderboard English avg ~6.4% WER).
++
++Model:    kyutai/stt-2.6b-en-trfs  (CC-BY-4.0, English only). Natively supported by
++          Transformers >= 4.53, so it fits this project's pinned transformers.
++Note:     it is a streaming model with a 2.5 s output delay; here it is run offline per chunk
++          with silence appended so the last words are flushed. It wants 24 kHz audio, so each
++          chunk is resampled from 16 kHz. Output has little or no punctuation.
++
++    uv run scripts/kyutai_pipeline.py ~/Videos/recordings
++"""
++import numpy as np
++
++from common import SR, ModelSpec, run
++
++MODEL_SR = 24000
++PREFIX_S, SUFFIX_S = 1.0, 3.0
++
++
++def load(model_id, device, args):
++    import torch
++    from transformers import KyutaiSpeechToTextForConditionalGeneration, KyutaiSpeechToTextProcessor
++
++    on_gpu = device == "cuda"
++    processor = KyutaiSpeechToTextProcessor.from_pretrained(model_id)
++    model = KyutaiSpeechToTextForConditionalGeneration.from_pretrained(
++        model_id, torch_dtype=torch.bfloat16 if on_gpu else torch.float32,
++        device_map="cuda:0" if on_gpu else "cpu")
++    model.eval()
++    return model, processor
++
++
++def infer(bundle, wav, device, args):
++    import torch
++    import torchaudio
++
++    model, processor = bundle
++    x = torchaudio.functional.resample(torch.from_numpy(wav), SR, MODEL_SR).numpy()
++    fe = processor.feature_extractor
++    # Pad with silence ourselves unless the checkpoint's feature extractor already does.
++    if not getattr(fe, "audio_silence_prefix_seconds", 0):
++        x = np.concatenate([np.zeros(int(PREFIX_S * MODEL_SR), dtype=np.float32), x])
++    if not getattr(fe, "audio_delay_seconds", 0):
++        x = np.concatenate([x, np.zeros(int(SUFFIX_S * MODEL_SR), dtype=np.float32)])
++    inputs = processor(x)
++    inputs.to(model.device, dtype=model.dtype)
++    with torch.inference_mode():
++        out = model.generate(**inputs)
++    return processor.batch_decode(out, skip_special_tokens=True)[0].strip(), None
++
++
++SPEC = ModelSpec(key="kyutai", default_model_id="kyutai/stt-2.6b-en-trfs",
++                 default_chunk_s=20.0, load=load, infer=infer)
++
++if __name__ == "__main__":
++    run(SPEC)
+diff --git a/scripts/layout.py b/scripts/layout.py
+new file mode 100644
+index 0000000..15e427e
+--- /dev/null
++++ b/scripts/layout.py
+@@ -0,0 +1,95 @@
++"""Where everything lives. One recording `<dir>/<name>.mkv` gets:
++
++    <dir>/<name>.mkv                      the recording (untouched)
++    <dir>/<name>.mp4                      playback remux (optional, like whisperCPPPipeline.sh)
++    <dir>/<name>.final.txt / .final.srt   the fused final transcript   <- the deliverable
++    <dir>/<name>/                         everything else for this recording:
++        audio/mic.wav, audio/nvda.wav     16 kHz mono WAVs split from the tracks (+ split-tracks marker)
++        <engine>/<name>.mic.json          one sub folder per engine, whisper.cpp-style outputs
++        <engine>/<name>.nvda.json
++        <engine>/<name>.merged.srt / .merged.txt
++        final/<name>.mic.json, ...        the fused result per track + decisions.json (audit trail)
++        compare.md / compare.json         engine comparison
++"""
++from __future__ import annotations
++
++from pathlib import Path
++from typing import Optional
++
++# Same list as whisperCPPPipeline.sh's list_media.
++MEDIA_EXTS = (".mp4", ".mkv", ".mov", ".webm", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".opus")
++KINDS = ("mic", "nvda")
++
++
++def list_media(folder: Path) -> list[Path]:
++    """Media files directly inside `folder`. A same-named .mp4 next to an .mkv is that
++    file's playback remux, so it is skipped (as in the shell script)."""
++    out = []
++    for p in sorted(folder.iterdir()):
++        if not p.is_file() or p.suffix.lower() not in MEDIA_EXTS:
++            continue
++        if p.suffix.lower() == ".mp4" and p.with_suffix(".mkv").exists():
++            continue
++        out.append(p)
++    return out
++
++
++def expand_inputs(paths: list[Path]) -> list[Path]:
++    files: list[Path] = []
++    for p in paths:
++        if p.is_dir():
++            files += list_media(p)
++        elif p.is_file():
++            files.append(p)
++        else:
++            raise SystemExit(f"not found: {p}")
++    if not files:
++        raise SystemExit("no media files found in the given inputs")
++    return files
++
++
++def rec_dir(src: Path) -> Path:
++    return src.parent / src.stem
++
++
++def audio_dir(src: Path) -> Path:
++    return rec_dir(src) / "audio"
++
++
++def wav_path(src: Path, kind: str) -> Path:
++    return audio_dir(src) / f"{kind}.wav"
++
++
++def marker_path(src: Path) -> Path:
++    return audio_dir(src) / "split-tracks"
++
++
++def engine_dir(src: Path, tag: str) -> Path:
++    return rec_dir(src) / tag
++
++
++def engine_json(src: Path, tag: str, kind: str) -> Path:
++    return engine_dir(src, tag) / f"{src.stem}.{kind}.json"
++
++
++def engine_merged(src: Path, tag: str, ext: str) -> Path:
++    return engine_dir(src, tag) / f"{src.stem}.merged.{ext}"
++
++
++def final_txt(src: Path) -> Path:
++    return src.parent / f"{src.stem}.final.txt"
++
++
++def final_srt(src: Path) -> Path:
++    return src.parent / f"{src.stem}.final.srt"
++
++
++def find_engine_json(src: Path, tag: str, kind: str) -> Optional[Path]:
++    p = engine_json(src, tag, kind)
++    if p.is_file():
++        return p
++    if tag == "whispercpp":  # older runs of whisperCPPPipeline.sh wrote beside the recording
++        legacy = src.parent / f"{src.stem}.{kind}.json"
++        if legacy.is_file():
++            return legacy
++    return None
+diff --git a/scripts/parakeet_pipeline.py b/scripts/parakeet_pipeline.py
+new file mode 100644
+index 0000000..d6da5a2
+--- /dev/null
++++ b/scripts/parakeet_pipeline.py
+@@ -0,0 +1,44 @@
++#!/usr/bin/env python3
++"""Transcribe OBS multitrack recordings with NVIDIA Parakeet TDT 0.6B v2 (English, ONNX Runtime).
++
++Why ONNX and not PyTorch: Parakeet's PyTorch loaders need either NeMo or a Transformers 5.x
++release, and this project is pinned to transformers==4.57.6 (plus a ROCm torch that NeMo
++would try to replace). onnx-asr runs the same weights with no PyTorch and no version
++conflict. It is CPU-only here (no ROCm execution provider is installed), and still fast:
++the 0.6B model is many times faster than real time on a modern laptop CPU.
++
++Model:    nemo-parakeet-tdt-0.6b-v2 (English only, CC-BY-4.0): the right pick when every
++          recording is English. --model-id nemo-parakeet-tdt-0.6b-v3 gives the 25-language
++          model instead.
++          NOTE: --model-id here is an onnx-asr model name, not a Hugging Face repo id.
++Limits:   onnx-asr handles ~20-30 s per call, so --chunk-s defaults to 20.
++Output:   punctuated, capitalised text; chunk-level timestamps.
++
++    uv run scripts/parakeet_pipeline.py ~/Videos/recordings
++"""
++from common import SR, ModelSpec, run
++
++
++def extra(p):
++    p.add_argument("--quantization", choices=["int8", "fp32"], default="int8",
++                   help="int8 is the fastest with the same accuracy in practice (default)")
++
++
++def load(model_id, device, args):
++    import onnx_asr
++
++    return onnx_asr.load_model(model_id, quantization=None if args.quantization == "fp32" else "int8")
++
++
++def infer(model, wav, device, args):
++    out = model.recognize(wav, sample_rate=SR)
++    if isinstance(out, (list, tuple)):
++        out = out[0]
++    return str(getattr(out, "text", out)), None
++
++
++SPEC = ModelSpec(key="parakeet", default_model_id="nemo-parakeet-tdt-0.6b-v2",
++                 default_chunk_s=20.0, load=load, infer=infer, extra_args=extra, gpu=False)
++
++if __name__ == "__main__":
++    run(SPEC)
+diff --git a/scripts/preprocess.py b/scripts/preprocess.py
+new file mode 100644
+index 0000000..116b933
+--- /dev/null
++++ b/scripts/preprocess.py
+@@ -0,0 +1,173 @@
++"""Media preprocessing: a Python port of the conversion steps in whisperCPPPipeline.sh.
++
++  * split_one()  = convert_split_one: <name>.<ext> -> <name>/audio/mic.wav + nvda.wav
++                   (16 kHz mono PCM). OBS multitrack files use separate audio streams
++                   (0 = mix, 1 = mic, 2 = screen reader by default); only the two requested
++                   streams are mapped, so the mix is never decoded. A single stereo stream is
++                   split by channel instead, as in the shell script.
++  * remux_one()    = remux_one: <name>.mkv -> <name>.mp4 without re-encoding, all tracks kept.
++
++Both skip work that is already up to date (same checks as the shell script) unless force=True.
++"""
++from __future__ import annotations
++
++import os
++import re
++import subprocess
++import sys
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
++from typing import Callable, Optional
++
++import layout
++
++_NOISE = re.compile(r"libopenh264|Unable to create decoder|Last message repeated")
++
++
++def log(*a) -> None:
++    print("[preprocess]", *a, file=sys.stderr, flush=True)
++
++
++def _ff(args: list[str]) -> tuple[bool, str]:
++    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *args],
++                       capture_output=True, text=True, errors="replace")
++    err = "\n".join(l for l in r.stderr.splitlines() if not _NOISE.search(l))
++    return r.returncode == 0, err
++
++
++def count_audio_streams(src: Path, limit: int = 16) -> int:
++    """ffmpeg only (ffprobe can fail on files whose video decoder is missing): a stream
++    'exists' if mapping it works."""
++    k = 0
++    while k < limit:
++        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "quiet", "-i", str(src), "-map", f"0:a:{k}",
++                            "-t", "0.05", "-f", "null", "-"], capture_output=True)
++        if r.returncode != 0:
++            break
++        k += 1
++    return k
++
++
++def _newer(a: Path, b: Path) -> bool:
++    return a.is_file() and a.stat().st_size > 0 and a.stat().st_mtime >= b.stat().st_mtime
++
++
++def split_up_to_date(src: Path, mic_track: int, nvda_track: int) -> bool:
++    marker = layout.marker_path(src)
++    return (_newer(layout.wav_path(src, "mic"), src) and _newer(layout.wav_path(src, "nvda"), src)
++            and marker.is_file() and marker.read_text().strip() == f"mic={mic_track} nvda={nvda_track}")
++
++
++def split_one(src: Path, mic_track: int = 1, nvda_track: int = 2, force: bool = False) -> str:
++    """Returns 'skipped' or 'converted'; raises RuntimeError on failure."""
++    if not force and split_up_to_date(src, mic_track, nvda_track):
++        return "skipped"
++
++    n = count_audio_streams(src)
++    adir = layout.audio_dir(src)
++    adir.mkdir(parents=True, exist_ok=True)
++    mic, nv = layout.wav_path(src, "mic"), layout.wav_path(src, "nvda")
++    mic_part, nv_part = Path(f"{mic}.part"), Path(f"{nv}.part")
++    pcm = ["-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav"]
++
++    if n >= 2:
++        if mic_track >= n or nvda_track >= n:
++            raise RuntimeError(f"{src.name} has {n} audio streams; track index out of range "
++                               f"(mic={mic_track}, nvda={nvda_track})")
++        log(f"splitting {src.name} ({n} audio streams: mic=a:{mic_track}, nvda=a:{nvda_track})")
++        maps = ["-vn", "-map", f"0:a:{mic_track}", "-ac", "1", *pcm, str(mic_part),
++                "-vn", "-map", f"0:a:{nvda_track}", "-ac", "1", *pcm, str(nv_part)]
++    elif n == 1:
++        # pan silently yields junk for a missing channel, so check for mono first.
++        r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src)],
++                           capture_output=True, text=True, errors="replace")
++        layout_line = next((l for l in r.stderr.splitlines() if re.search(r"Stream #0:\d+.*Audio:", l)), "")
++        if "mono" in layout_line or "1 channels" in layout_line or mic_track > 1 or nvda_track > 1:
++            raise RuntimeError(f"{src.name} has a single mono audio stream (or an invalid channel); cannot split")
++        log(f"splitting {src.name} (1 audio stream: mic=channel {mic_track}, nvda=channel {nvda_track})")
++        maps = ["-vn", "-map", "0:a:0", "-af", f"pan=mono|c0=c{mic_track}", *pcm, str(mic_part),
++                "-vn", "-map", "0:a:0", "-af", f"pan=mono|c0=c{nvda_track}", *pcm, str(nv_part)]
++    else:
++        raise RuntimeError(f"ffmpeg found no audio stream in {src.name}")
++
++    ok, err = _ff(["-i", str(src), *maps])
++    if not ok:
++        mic_part.unlink(missing_ok=True)
++        nv_part.unlink(missing_ok=True)
++        raise RuntimeError(f"ffmpeg failed on {src.name}: {err}")
++    os.replace(mic_part, mic)
++    os.replace(nv_part, nv)
++    layout.marker_path(src).write_text(f"mic={mic_track} nvda={nvda_track}\n")
++    return "converted"
++
++
++def remux_one(src: Path, force: bool = False) -> str:
++    """<name>.mkv -> <name>.mp4 (no re-encode; every video and audio track kept)."""
++    dst = src.with_suffix(".mp4")
++    if not force and _newer(dst, src):
++        return "skipped"
++    tmp = Path(f"{dst}.part")
++    ok, err = _ff(["-i", str(src), "-map", "0:v?", "-map", "0:a?", "-c", "copy",
++                   "-movflags", "+faststart", "-f", "mp4", str(tmp)])
++    note = "converted"
++    if not ok:  # an audio codec that cannot live in MP4 (e.g. PCM): re-encode audio only
++        ok, err = _ff(["-i", str(src), "-map", "0:v?", "-map", "0:a?", "-c:v", "copy", "-c:a", "aac",
++                       "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", str(tmp)])
++        note = "converted (audio re-encoded to AAC)"
++    if not ok:
++        tmp.unlink(missing_ok=True)
++        raise RuntimeError(f"MP4 remux failed for {src.name}: {err}")
++    os.replace(tmp, dst)
++    return note
++
++
++def preprocess_folder(files: list[Path], mic_track: int = 1, nvda_track: int = 2, force: bool = False,
++                      to_mp4: bool = True, jobs: int = 4, dry_run: bool = False,
++                      report: Optional[Callable[[str], None]] = None) -> dict:
++    """Split every file into mic/nvda WAVs (parallel), then remux .mkv -> .mp4.
++    Returns {"split": {...}, "remux": {...}, "failed": [...]}."""
++    report = report or log
++    res: dict = {"split": {}, "remux": {}, "failed": []}
++
++    if dry_run:
++        for f in files:
++            state = "up to date" if (not force and split_up_to_date(f, mic_track, nvda_track)) else "would split"
++            report(f"{f.name}: {state} -> {layout.audio_dir(f)}")
++            if to_mp4 and f.suffix.lower() == ".mkv":
++                report(f"{f.name}: would remux to {f.with_suffix('.mp4').name}"
++                       if force or not _newer(f.with_suffix(".mp4"), f) else f"{f.name}: mp4 up to date")
++        return res
++
++    def _split(f: Path):
++        try:
++            return f, split_one(f, mic_track, nvda_track, force), None
++        except Exception as e:  # noqa: BLE001
++            return f, None, str(e)
++
++    with ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
++        for f, status, err in ex.map(_split, files):
++            if err:
++                report(f"FAILED split: {f.name}: {err}")
++                res["failed"].append(f.name)
++            else:
++                res["split"][f.name] = status
++                report(f"{f.name}: split {status}")
++
++    if to_mp4:
++        mkvs = [f for f in files if f.suffix.lower() == ".mkv"]
++
++        def _remux(f: Path):
++            try:
++                return f, remux_one(f, force), None
++            except Exception as e:  # noqa: BLE001
++                return f, None, str(e)
++
++        with ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
++            for f, status, err in ex.map(_remux, mkvs):
++                if err:
++                    report(f"FAILED remux: {f.name}: {err}")
++                    res["failed"].append(f.name)
++                else:
++                    res["remux"][f.name] = status
++                    report(f"{f.name}: mp4 {status}")
++    return res
+diff --git a/scripts/qwen_pipeline.py b/scripts/qwen_pipeline.py
+index 6c33878..3b73926 100644
+--- a/scripts/qwen_pipeline.py
++++ b/scripts/qwen_pipeline.py
+@@ -1,12 +1,13 @@
+ #!/usr/bin/env python3
+-"""3-channel transcription with Qwen3-ASR (replaces whisper.cpp for this run).
++"""Transcribe OBS multitrack .mkv files with Qwen3-ASR (mic + screen reader, mix track skipped).
+ 
+ Model:    Qwen/Qwen3-ASR-1.7B  (Apache 2.0; 52 languages/dialects; auto language ID)
+           use --model-id Qwen/Qwen3-ASR-0.6B for a lighter/faster model
+ Backend:  `qwen-asr` package, transformers backend (vLLM is not used: not practical on a laptop AMD GPU)
+ Language: leave unset for auto-detect, or pass English / German / ... (ISO codes like en, de also work)
+ 
+-    python qwen_pipeline.py session.wav --names host,guest,game
++    uv run scripts/qwen_pipeline.py ~/Videos/recordings            # every .mkv in the folder
++    uv run scripts/qwen_pipeline.py "2026-10-24 12-25-06.mkv" --language en
+ """
+ import os
+ import tempfile
+diff --git a/scripts/textnorm.py b/scripts/textnorm.py
+new file mode 100644
+index 0000000..4b514f6
+--- /dev/null
++++ b/scripts/textnorm.py
+@@ -0,0 +1,63 @@
++"""Word normalisation shared by compare_models.py and fuse_transcripts.py.
++
++One unit = one whitespace token. Two transcripts agree on a unit when their normalised
++forms are equal: case, punctuation and hyphens are ignored, small numbers are spelled out
++("1" == "one"), and a few spelling variants are folded together.
++"""
++from __future__ import annotations
++
++import re
++import unicodedata
++
++_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "
++         "fourteen fifteen sixteen seventeen eighteen nineteen").split()
++_TENS = {2: "twenty", 3: "thirty", 4: "forty", 5: "fifty", 6: "sixty", 7: "seventy",
++         8: "eighty", 9: "ninety"}
++_VARIANTS = {"ok": "okay", "alright": "allright", "ive": "i've"}
++
++
++def _small_number(n: int) -> str:
++    if n < 20:
++        return _ONES[n]
++    tens, ones = divmod(n, 10)
++    return _TENS[tens] + (_ONES[ones] if ones else "")  # 21 -> "twentyone": still ONE unit
++
++
++def norm_token(tok: str) -> str:
++    t = unicodedata.normalize("NFKC", tok).lower().replace("\u2019", "'")
++    t = re.sub(r"<[^>]+>", "", t)
++    t = t.replace("-", "")                 # "well-known" == "wellknown" (a single unit)
++    t = re.sub(r"[^\w']", "", t).strip("'")
++    if t.isdigit() and len(t) <= 2:
++        t = _small_number(int(t))
++    return _VARIANTS.get(t, t)
++
++
++def norm_text(text: str) -> str:
++    return " ".join(w for w in (norm_token(t) for t in text.split()) if w)
++
++
++class Unit:
++    __slots__ = ("norm", "surface", "seg")
++
++    def __init__(self, norm: str, surface: str, seg: int):
++        self.norm, self.surface, self.seg = norm, surface, seg
++
++
++def units_from_segments(texts: list[str]) -> list[Unit]:
++    """Tokens of every segment as Units. Tokens that normalise to nothing (a lone dash,
++    quotes) are glued onto the neighbouring word's surface text instead of being compared."""
++    units: list[Unit] = []
++    pending = ""
++    for si, text in enumerate(texts):
++        for tok in text.split():
++            n = norm_token(tok)
++            if not n:
++                if units:
++                    units[-1].surface += " " + tok
++                else:
++                    pending += tok + " "
++                continue
++            units.append(Unit(n, pending + tok, si))
++            pending = ""
++    return units
+diff --git a/scripts/whisper_pipeline.py b/scripts/whisper_pipeline.py
+new file mode 100644
+index 0000000..6530a7a
+--- /dev/null
++++ b/scripts/whisper_pipeline.py
+@@ -0,0 +1,73 @@
++#!/usr/bin/env python3
++"""Transcribe OBS multitrack .mkv files with OpenAI Whisper through PyTorch (ROCm).
++
++This is the PyTorch counterpart of whisperCPPPipeline.sh, so the two can be compared.
++
++Model:    openai/whisper-large-v3 (same size as the ggml-large-v3.bin the shell script
++          defaults to). --model-id openai/whisper-large-v3-turbo is ~3x faster.
++Backend:  Transformers ASR pipeline, fp16 on the GPU, fp32 on CPU.
++Timing:   Whisper's own segment timestamps are used, like whisper.cpp does.
++Language: Whisper language name or code (en, english, de, ...). Unset = auto-detect
++          per chunk. Pass --language en for English recordings: it avoids mis-detection
++          on short utterances.
++
++    uv run scripts/whisper_pipeline.py ~/Videos/recordings --language en
++"""
++from common import SR, ModelSpec, run
++
++
++def extra(p):
++    p.add_argument("--translate", action="store_true",
++                   help="translate to English instead of transcribing (Whisper's built-in task)")
++    p.add_argument("--prompt", default=None,
++                   help="initial prompt (names/jargon); biases spelling, it is not an instruction")
++
++
++def load(model_id, device, args):
++    import torch
++    from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
++
++    on_gpu = device == "cuda"
++    dtype = torch.float16 if on_gpu else torch.float32
++    model = AutoModelForSpeechSeq2Seq.from_pretrained(
++        model_id, torch_dtype=dtype, low_cpu_mem_usage=True, use_safetensors=True)
++    processor = AutoProcessor.from_pretrained(model_id)
++    pipe = pipeline(
++        "automatic-speech-recognition",
++        model=model,
++        tokenizer=processor.tokenizer,
++        feature_extractor=processor.feature_extractor,
++        torch_dtype=dtype,
++        device="cuda:0" if on_gpu else "cpu",
++    )
++    pipe._prompt_ids = (pipe.tokenizer.get_prompt_ids(args.prompt, return_tensors="pt")
++                        if args.prompt else None)
++    return pipe
++
++
++def infer(pipe, wav, device, args):
++    import torch
++
++    gen = {"task": "translate" if args.translate else "transcribe"}
++    if args.language:
++        gen["language"] = args.language
++    if pipe._prompt_ids is not None:
++        gen["prompt_ids"] = pipe._prompt_ids.to("cuda:0" if device == "cuda" else "cpu")
++    with torch.inference_mode():
++        out = pipe({"raw": wav, "sampling_rate": SR}, return_timestamps=True, generate_kwargs=gen)
++
++    dur = len(wav) / SR
++    segs = []
++    for c in out.get("chunks") or []:
++        start, end = c["timestamp"]
++        start = 0.0 if start is None else float(start)
++        end = dur if end is None else float(end)
++        segs.append((start, max(end, start), c["text"].strip()))
++    return out["text"], ({"segments": segs} if segs else None)
++
++
++SPEC = ModelSpec(key="whisper", default_model_id="openai/whisper-large-v3",
++                 default_chunk_s=30.0, load=load, infer=infer, extra_args=extra)
++
++if __name__ == "__main__":
++    run(SPEC)
+diff --git a/scripts/whispercpp_runner.py b/scripts/whispercpp_runner.py
+new file mode 100644
+index 0000000..df4cd69
+--- /dev/null
++++ b/scripts/whispercpp_runner.py
+@@ -0,0 +1,107 @@
++"""whisper.cpp stage, ported from the transcription loop of whisperCPPPipeline.sh.
++
++Runs `whisper-cli` on <name>/audio/mic.wav and nvda.wav and writes the results into
++<name>/whispercpp/ (<name>.mic.json, <name>.nvda.json, <name>.merged.srt, <name>.merged.txt),
++the same files the shell script's --split-speakers mode makes, just in the engine sub folder.
++"""
++from __future__ import annotations
++
++import json
++import subprocess
++import sys
++import time
++from pathlib import Path
++from typing import Optional
++
++import common
++import layout
++
++TAG = "whispercpp"
++
++
++def log(*a) -> None:
++    print("[whisper.cpp]", *a, file=sys.stderr, flush=True)
++
++
++def find_vad_model(whisper_home: Path) -> Optional[Path]:
++    cands = sorted((whisper_home / "models").glob("ggml-silero*.bin"))
++    return cands[-1] if cands else None
++
++
++def _cli_has_flag(cli: Path, flag: str) -> bool:
++    r = subprocess.run([str(cli), "--help"], capture_output=True, text=True, errors="replace")
++    return flag in (r.stdout + r.stderr)
++
++
++def build_args(whisper_home: Path, model: str, language: str = "en", vad_model: Optional[Path] = None,
++               no_gpu: bool = False, device: Optional[int] = None, threads: Optional[int] = None,
++               beam_size: Optional[int] = None, prompt: str = "") -> tuple[Path, list[str]]:
++    cli = whisper_home / "build" / "bin" / "whisper-cli"
++    if not cli.is_file():
++        raise RuntimeError(f"whisper-cli not found at {cli} (build whisper.cpp first)")
++    model_path = Path(model).expanduser() if "/" in model else whisper_home / "models" / model
++    if not model_path.is_file():
++        short = model_path.name.removeprefix("ggml-").removesuffix(".bin")
++        raise RuntimeError(f"model not found: {model_path}\n  download with: "
++                           f"(cd {whisper_home} && ./models/download-ggml-model.sh {short})")
++    args = ["--model", str(model_path), "--language", language]
++    if no_gpu:
++        args.append("--no-gpu")
++    if threads:
++        args += ["--threads", str(threads)]
++    if beam_size:
++        args += ["--beam-size", str(beam_size)]
++    if vad_model:
++        if not vad_model.is_file():
++            raise RuntimeError(f"VAD model not found: {vad_model}")
++        args += ["--vad", "--vad-model", str(vad_model)]
++    if device is not None:
++        if _cli_has_flag(cli, "--device"):
++            args += ["--device", str(device)]
++        else:
++            log(f"this whisper-cli has no --device flag; ignoring --device {device}")
++    if prompt:
++        args += ["--prompt", prompt]
++        if _cli_has_flag(cli, "--carry-initial-prompt"):
++            args.append("--carry-initial-prompt")
++    return cli, args
++
++
++def read_segments(json_path: Path) -> list[tuple[int, int, str]]:
++    data = json.loads(json_path.read_text(encoding="utf-8", errors="replace"))
++    segs = []
++    for seg in data.get("transcription", []):
++        text = " ".join(seg.get("text", "").split())
++        if text:
++            off = seg["offsets"]
++            segs.append((int(off["from"]), int(off["to"]), text))
++    return segs
++
++
++def is_up_to_date(src: Path) -> bool:
++    marker = layout.engine_merged(src, TAG, "txt")
++    return marker.is_file() and marker.stat().st_size > 0 and marker.stat().st_mtime >= src.stat().st_mtime
++
++
++def transcribe_recording(src: Path, cli: Path, cli_args: list[str], mic_label: str, nvda_label: str,
++                         force: bool = False, runner=subprocess.run) -> str:
++    """Returns 'skipped' or 'transcribed'. The WAVs must already exist (preprocess step)."""
++    if not force and is_up_to_date(src):
++        return "skipped"
++    out_dir = layout.engine_dir(src, TAG)
++    out_dir.mkdir(parents=True, exist_ok=True)
++    labelled = []
++    t0 = time.time()
++    for kind, label in (("mic", mic_label), ("nvda", nvda_label)):
++        wav = layout.wav_path(src, kind)
++        if not wav.is_file():
++            raise RuntimeError(f"missing {wav} (run the preprocess step first)")
++        prefix = out_dir / f"{src.stem}.{kind}"
++        log(f"[{label}] {src.name}")
++        r = runner([str(cli), *cli_args, "--output-json", "--file", str(wav), "--output-file", str(prefix)])
++        if r.returncode != 0:
++            raise RuntimeError(f"whisper-cli failed on {wav.name} (exit {r.returncode})")
++        labelled.append((label, read_segments(Path(f"{prefix}.json"))))
++    common.write_merged(out_dir, src.stem, labelled)
++    log(f"finished {src.name} in {int(time.time() - t0)}s")
++    return "transcribed"
+diff --git a/tests/smoke-test-python.py b/tests/smoke-test-python.py
+new file mode 100644
+index 0000000..5b2d3dd
+--- /dev/null
++++ b/tests/smoke-test-python.py
+@@ -0,0 +1,311 @@
++#!/usr/bin/env python3
++"""End-to-end smoke test: preprocessing, engine folders, fusion, comparison and run_all.py.
++
++Builds a synthetic OBS-style .mkv (audio stream 0 = mix, 1 = mic, 2 = screen reader) and uses
++stub engines, so it needs only ffmpeg, numpy, soundfile and rapidfuzz: no GPU, no downloads.
++
++    uv run python tests/smoke-test-python.py
++"""
++from __future__ import annotations
++
++import json
++import re
++import shutil
++import stat
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent.parent
++sys.path.insert(0, str(HERE / "scripts"))
++sys.path.insert(0, str(HERE))
++
++import common  # noqa: E402
++import compare_models  # noqa: E402
++import engines  # noqa: E402
++import fuse_transcripts as fuse  # noqa: E402
++import layout  # noqa: E402
++import preprocess  # noqa: E402
++import run_all  # noqa: E402
++
++failures: list[str] = []
++
++
++def check(cond: bool, msg: str) -> None:
++    print(("ok   " if cond else "FAIL ") + msg)
++    if not cond:
++        failures.append(msg)
++
++
++def burst(offset: float) -> str:
++    return f"0.5*sin(2*PI*440*t)*lt(mod(t+{6 - offset},6),1.5)"  # 1.5 s tone every 6 s
++
++
++def make_mkv(path: Path) -> None:
++    def a(expr: str) -> list[str]:
++        return ["-f", "lavfi", "-i", f"aevalsrc='{expr}':s=48000:d=30"]
++    cmd = (["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=30:r=5"]
++           + a(burst(0)) + a(burst(3)) + a(f"{burst(0)}+{burst(3)}")
++           + ["-map", "0:v", "-map", "3:a", "-map", "1:a", "-map", "2:a",  # 0 = mix, 1 = mic, 2 = nvda
++              "-c:v", "mpeg4", "-c:a", "pcm_s16le", str(path)])
++    subprocess.run(cmd, check=True)
++
++
++class Stub:
++    calls: list[float] = []
++
++
++def stub_spec(fail_on_gpu: bool = False) -> common.ModelSpec:
++    def load(model_id, device, args):
++        if fail_on_gpu and device == "cuda":
++            raise RuntimeError("HIP error: invalid device function")
++        return object()
++
++    def infer(model, wav, device, args):
++        Stub.calls.append(len(wav) / common.SR)
++        return f"chunk of {len(wav) / common.SR:.0f} seconds", {"language": "en"}
++
++    return common.ModelSpec(key="stub", default_model_id="stub/model", default_chunk_s=30.0,
++                            load=load, infer=infer, gpu=fail_on_gpu)
++
++
++def first_region_start(wav_path: Path) -> float:
++    b = common.segment_speech(common._read_wav(wav_path), max_s=30, target_s=2, silence_db=-50)
++    return b[0][0] / common.SR
++
++
++# =========================================================================================== #
++with tempfile.TemporaryDirectory() as td:
++    tmp = Path(td)
++    folder = tmp / "recs"
++    folder.mkdir()
++    mkv = folder / "2026-10-24 12-25-06.mkv"
++    make_mkv(mkv)
++    stem = mkv.stem
++
++    # ---- preprocessing: only the requested streams, into <name>/audio/ ----------------------
++    check(preprocess.count_audio_streams(mkv) == 3, "ffmpeg sees 3 audio streams")
++    check(preprocess.split_one(mkv, 1, 2) == "converted", "split converts on first run")
++    mic_w, nv_w = layout.wav_path(mkv, "mic"), layout.wav_path(mkv, "nvda")
++    check(mic_w.is_file() and nv_w.is_file() and mic_w.parent == folder / stem / "audio",
++          "mic.wav / nvda.wav written under <name>/audio/")
++    check(layout.marker_path(mkv).read_text().strip() == "mic=1 nvda=2", "split-tracks marker written")
++    check(first_region_start(mic_w) < 0.5 and 2.5 < first_region_start(nv_w) < 3.5,
++          "mic.wav is stream 1 and nvda.wav is stream 2 (not the mix)")
++    check(preprocess.split_one(mkv, 1, 2) == "skipped", "second split is skipped")
++    check(preprocess.split_one(mkv, 1, 2, force=True) == "converted", "--force re-splits")
++    st = preprocess.remux_one(mkv)
++    check(mkv.with_suffix(".mp4").is_file() and st.startswith("converted"), f"mkv -> mp4 remux ({st})")
++    check([p.name for p in layout.list_media(folder)] == [mkv.name], "the remux .mp4 is not listed as media")
++    try:
++        preprocess.split_one(mkv, 1, 7, force=True)
++        check(False, "out-of-range track should fail")
++    except RuntimeError:
++        check(True, "out-of-range track reports an error")
++
++    # ---- engine run: <name>/<tag>/ with whisper.cpp-shaped files ------------------------------
++    spec = stub_spec()
++    common.run(spec, [str(folder), "--device", "cpu", "--target-s", "8", "--tag", "stub"])
++    edir = folder / stem / "stub"
++    expect = {f"{stem}.{s}" for s in ("mic.json", "nvda.json", "merged.srt", "merged.txt")}
++    got = {p.name for p in edir.iterdir()}
++    check(got == expect, f"engine outputs in <name>/stub/: {sorted(got)}")
++
++    mic = json.loads((edir / f"{stem}.mic.json").read_text())
++    seg = mic["transcription"][0]
++    check({"timestamps", "offsets", "text"} <= set(seg)
++          and re.fullmatch(r"\d\d:\d\d:\d\d,\d{3}", seg["timestamps"]["from"]) is not None,
++          "JSON has whisper.cpp transcription[].offsets/timestamps/text")
++    check(mic["pipeline"]["device"] == "cpu" and mic["pipeline"]["audio_s"] > 29, "pipeline meta recorded")
++    check(sum(Stub.calls) < 40, f"only speech regions transcribed ({sum(Stub.calls):.0f}s sent of 60s)")
++
++    sh = (HERE / "scripts" / "whisperCPPPipeline.sh").read_text()
++    code = re.search(r"python3 - \"\$1\" \"\$mic_label\" \"\$nvda_label\" <<'PY'\n(.*?)\nPY\n", sh, re.S).group(1)
++    ref = tmp / "shell"
++    ref.mkdir()
++    for kind in ("mic", "nvda"):
++        (ref / f"x.{kind}.json").write_text((edir / f"{stem}.{kind}.json").read_text())
++    subprocess.run([sys.executable, "-", str(ref / "x"), "MRH", "NVDA"], input=code, text=True,
++                   check=True, capture_output=True)
++    for ext in ("txt", "srt"):
++        check((edir / f"{stem}.merged.{ext}").read_text() == (ref / f"x.merged.{ext}").read_text(),
++              f"merged.{ext} byte-identical to the shell script's merge")
++
++    Stub.calls.clear()
++    common.run(spec, [str(folder), "--device", "cpu", "--tag", "stub"])
++    check(Stub.calls == [], "second run skips already-transcribed recording")
++    common.run(spec, [str(folder), "--device", "cpu", "--tag", "stub", "--force", "--target-s", "8"])
++    check(len(Stub.calls) > 0, "--force re-transcribes")
++
++    # ---- GPU failure -> CPU fallback ----------------------------------------------------------
++    real_resolve = common.resolve_device
++    common.resolve_device = lambda pref, gpu_ok=True: "cuda"
++    fb = stub_spec(fail_on_gpu=True)
++    common.run(fb, [str(folder), "--tag", "fb", "--force"])
++    meta = json.loads((folder / stem / "fb" / f"{stem}.mic.json").read_text())["pipeline"]
++    check(meta["device"] == "cpu" and meta["fell_back_to_cpu"] is True, "GPU load failure falls back to CPU")
++    try:
++        common.run(fb, [str(folder), "--tag", "fb2", "--no-cpu-fallback"])
++        check(False, "--no-cpu-fallback should fail")
++    except SystemExit:
++        check(True, "--no-cpu-fallback reports the failure")
++    common.resolve_device = real_resolve
++
++    # ---- fusion: majority, LLM tie-break, fallback, outputs ----------------------------------
++    for t in ("stub", "fb", "fb2"):
++        shutil.rmtree(layout.engine_dir(mkv, t), ignore_errors=True)
++
++    def put(tag: str, mic_text: str, nvda_text: str) -> None:
++        d = layout.engine_dir(mkv, tag)
++        d.mkdir(parents=True, exist_ok=True)
++        for kind, txt in (("mic", mic_text), ("nvda", nvda_text)):
++            segs = [{"offsets": {"from": 0, "to": 3500}, "text": " " + txt}]
++            (d / f"{stem}.{kind}.json").write_text(
++                json.dumps({"transcription": segs, "pipeline": {"rtf": 0.1, "device": "cuda"}}))
++
++    base = "Okay I'm opening the worksheet now and reading the first question"
++    put("granite41", base + ".", "Heading level one beginning worksheet")
++    put("qwen", base, "Heading level 1 beginning worksheet")
++    put("parakeet", "okay I'm opening the work sheet now and reading the first question",
++        "heading level one beginning work sheet")
++    put("whisper", "Okay, I'm opening the worksheet now and reading the first question.",
++        "Heading level one, beginning worksheet.")
++    put("kyutai", "okay i'm opening the worksheet now and reading the first questions",
++        "heading level one beginning worksheet")
++
++    class FakeJudge:
++        calls: list = []
++
++        def score(self, hint, left, right, options, n_total):
++            FakeJudge.calls.append((hint, left, right, options, n_total))
++            return [0.9 if "worksheet" in t else 0.1 for t, _ in options]
++
++    five = ["--force", "--engines", "granite41,qwen,parakeet,whisper,kyutai"]
++    rc = fuse.run([str(folder), *five], judge_factory=lambda a: FakeJudge())
++    check(rc == 0, "fuse run succeeds")
++    final = layout.final_txt(mkv).read_text()
++    check(layout.final_txt(mkv).parent == folder and layout.final_srt(mkv).is_file(),
++          "final .txt/.srt sit beside the recording")
++    check("[MRH] " in final and "[NVDA] " in final, "final has both speaker labels")
++    check("worksheet" in final and "work sheet" not in final, "majority picked 'worksheet' over 'work sheet'")
++    check("questions" not in final and "first question" in final, "outlier engine overruled by majority")
++    check("level one" in final and "level 1" not in final, "'1' and 'one' treated as agreement")
++    dec = json.loads((folder / stem / "final" / "decisions.json").read_text())
++    regions = [r for t in dec["tracks"].values() for r in t["regions"]]
++    check(dec["tracks"]["mic"]["counts"].get("majority", 0) >= 1, f"majority regions recorded {dec['tracks']['mic']['counts']}")
++    check(all(r["method"] in ("majority", "llm", "plurality", "priority", "fallback-plurality", "unanimous")
++              for r in regions), "every region has a decision method")
++    check(len(FakeJudge.calls) == sum(1 for r in regions if r["method"] in ("llm", "fallback-plurality")),
++          "the LLM is consulted only for contested regions")
++
++    # contested region (2 vs 2 vs 1): judge decides when confident, plurality/priority when not
++    for t in ("granite41", "qwen", "parakeet", "whisper", "kyutai"):
++        shutil.rmtree(layout.engine_dir(mkv, t))
++    put("granite41", "we saw a red car", "x")
++    put("qwen", "we saw a red car", "x")
++    put("parakeet", "we saw a read car", "x")
++    put("whisper", "we saw a read car", "x")
++    put("kyutai", "we saw a reed car", "x")
++    rank = {t: i for i, t in enumerate(engines.PRIORITY)}
++    cands = [fuse.load_candidate(mkv, t, "mic") for t in ("granite41", "qwen", "parakeet", "whisper", "kyutai")]
++
++    class PicksRed:
++        def score(self, hint, left, right, options, n):
++            assert "saw a" in left and left.endswith("a") and right.startswith("car"), (left, right)
++            return [0.8 if t == "red" else 0.1 for t, _ in options]
++
++    segs, rep = fuse.fuse_track(cands, PicksRed(), "x", rank)
++    check(rep["counts"] == {"llm": 1} and "red car" in segs[0][2], "LLM resolves a 2-2-1 tie using the surrounding words")
++
++    class Shy:
++        def score(self, hint, left, right, options, n):
++            return [1 / len(options)] * len(options)
++
++    segs, rep = fuse.fuse_track(cands, Shy(), "x", rank, min_conf=0.5)
++    check(rep["counts"] == {"fallback-plurality": 1} and "red car" in segs[0][2],
++          "unconfident LLM falls back to plurality, tie broken by the accuracy prior")
++    segs, rep = fuse.fuse_track(cands, None, "x", rank)
++    check(rep["counts"] == {"priority": 1}, "no judge: plurality/priority decides")
++
++    built = []
++    fuse.run([str(folder), "--force", "--engines", "granite41,qwen,parakeet", "--no-llm"],
++             judge_factory=lambda a: built.append(1) or FakeJudge())
++    check(not built, "--no-llm never builds a judge")
++    one, rep1 = fuse.fuse_track([cands[0]], None, "x", rank)
++    check(len(one) == 1 and "only one engine" in rep1["note"], "single-engine track copied unchanged")
++
++    # ---- compare ------------------------------------------------------------------------------
++    for t in ("granite41", "qwen", "parakeet", "whisper", "kyutai"):
++        shutil.rmtree(layout.engine_dir(mkv, t))
++    put("granite41", base + ".", "Heading level one beginning worksheet")
++    put("qwen", base, "Heading level 1 beginning worksheet")
++    put("parakeet", "okay I'm opening the work sheet now and reading the first question",
++        "heading level one beginning work sheet")
++    (folder / stem / "ref.mic.txt").write_text(base)
++    res = compare_models.compare_recording(mkv, ["granite41", "qwen", "parakeet"], {})
++    sc = res["sources"]["mic"]["scores"]
++    check(sc["qwen"]["wer"] == 0.0 and sc["granite41"]["wer"] == 0.0, "WER ignores punctuation/case")
++    check(sc["parakeet"]["wer"] > 0, "WER catches real differences")
++    check(res["sources"]["nvda"]["scores"]["qwen"].get("consensus_disagreement") is not None,
++          "consensus scoring works without a reference")
++    check("final" in compare_models.ENGINES, "'final' can be compared via --engines")
++
++    # ---- run_all with stub engines (real subprocesses) -----------------------------------------
++    for t in ("granite41", "qwen", "parakeet"):
++        shutil.rmtree(layout.engine_dir(mkv, t))
++    shutil.rmtree(layout.engine_dir(mkv, "final"))
++    layout.final_txt(mkv).unlink()
++    layout.final_srt(mkv).unlink()
++    stubs = {f"stub_{v}": engines.EngineDef(f"stub_{v}", "python", str(HERE / "tests" / "stub_engine.py"),
++                                           ("--variant", v), "stub") for v in "abcd"}
++    engines.ENGINES.update(stubs)
++    tags = ",".join(stubs)
++
++    rc = run_all.main([str(folder), "--engines", tags, "--no-llm", "--device", "cpu", "--target-s", "8"])
++    check(rc == 0, "run_all: full pipeline exit code 0")
++    for t in stubs:
++        check(layout.engine_merged(mkv, t, "txt").is_file(), f"run_all produced <name>/{t}/")
++    final = layout.final_txt(mkv).read_text()
++    check("fox" in final and "box" not in final and "socks" not in final,
++          "run_all: final took the 2-of-4 plurality reading over the singletons")
++    check((folder / stem / "compare.md").is_file() and (folder / stem / "final" / "decisions.json").is_file(),
++          "run_all: compare.md and decisions.json written")
++
++    mtime = layout.final_txt(mkv).stat().st_mtime
++    rc = run_all.main([str(folder), "--engines", tags, "--no-llm", "--device", "cpu"])
++    check(rc == 0 and layout.final_txt(mkv).stat().st_mtime == mtime, "run_all: re-run skips finished work")
++
++    shutil.rmtree(folder / stem / "stub_d")
++    rc = run_all.main([str(folder), "--engines", "stub_d", "--dry-run", "--steps", "transcribe"])
++    check(rc == 0 and not (folder / stem / "stub_d").exists(), "run_all --dry-run runs nothing")
++
++    # whisper.cpp stage through a fake whisper-cli
++    home = tmp / "whisper.cpp"
++    (home / "build" / "bin").mkdir(parents=True)
++    (home / "models").mkdir()
++    (home / "models" / "ggml-large-v3.bin").write_bytes(b"x")
++    cli = home / "build" / "bin" / "whisper-cli"
++    cli.write_text('''#!/usr/bin/env python3
++import json, sys
++a = sys.argv[1:]
++if "--help" in a:
++    print("--device N  --carry-initial-prompt"); sys.exit(0)
++prefix = a[a.index("--output-file") + 1]
++json.dump({"transcription": [{"offsets": {"from": 0, "to": 1500}, "text": " hello from whisper cpp"},
++                             {"offsets": {"from": 1500, "to": 3000}, "text": " [BLANK_AUDIO]"}]},
++          open(prefix + ".json", "w"))
++''')
++    cli.chmod(cli.stat().st_mode | stat.S_IEXEC)
++    rc = run_all.main([str(folder), "--engines", "whispercpp", "--steps", "transcribe", "--whisper-home", str(home)])
++    wc = layout.engine_dir(mkv, "whispercpp")
++    merged = (wc / f"{stem}.merged.txt").read_text() if (wc / f"{stem}.merged.txt").is_file() else ""
++    check(rc == 0 and (wc / f"{stem}.mic.json").is_file() and "hello from whisper cpp" in merged
++          and "BLANK" not in merged, "whisper.cpp stage writes <name>/whispercpp/ and merges")
++    check(run_all.main([str(folder), "--engines", "nonsense", "--dry-run"]) == 2, "unknown engine is rejected")
++
++print()
++if failures:
++    print(f"{len(failures)} check(s) FAILED")
++    sys.exit(1)
++print("all checks passed")
+diff --git a/tests/stub_engine.py b/tests/stub_engine.py
+new file mode 100644
+index 0000000..3f92f88
+--- /dev/null
++++ b/tests/stub_engine.py
+@@ -0,0 +1,27 @@
++#!/usr/bin/env python3
++"""Stand-in engine for tests: runs scripts/common.py's real pipeline with a fake model."""
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
++from common import ModelSpec, run  # noqa: E402
++
++TEXT = {
++    "a": "The quick brown fox jumps over the lazy dog.",
++    "b": "the quick brown fox jumps over the lazy dog",
++    "c": "the quick brown box jumps over the lazy dog",
++    "d": "the quick brown socks jumps over the lazy dog",
++}
++
++
++def extra(p):
++    p.add_argument("--variant", default="a")
++
++
++SPEC = ModelSpec(
++    key="stub", default_model_id="stub/model", default_chunk_s=30.0, gpu=False, extra_args=extra,
++    load=lambda model_id, device, args: object(),
++    infer=lambda model, wav, device, args: (TEXT[args.variant], {"language": "en"}))
++
++if __name__ == "__main__":
++    run(SPEC)
