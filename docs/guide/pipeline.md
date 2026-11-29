@@ -1,117 +1,124 @@
 # How the pipeline works
 
-`translate` (the command defined in `pyproject.toml`; it runs `run_all.py`, and `uv run transcribe` is an alias) is a thin conductor. Each step is also a standalone script, so you can run, debug or replace any part on its own.
+The main application is `run_all.py`, installed as `translate`. It coordinates four optional stages: preprocessing, transcription, comparison and fusion. Stages can be selected independently with `--steps`.
 
-## Overview
-
-The data flows in one direction, and every box writes files that the next box reads:
-
-1. The **recording** (an OBS multitrack file) goes into **preprocess**.
-2. Preprocess writes `mic.wav` and `nvda.wav`.
-3. Each **engine** reads those two WAVs and writes its own sub folder of results.
-4. **Compare** reads all engine folders and writes a report.
-5. **Fuse** reads all engine folders and writes the final transcript beside the recording.
+## End-to-end flow
 
 ```mermaid
-flowchart LR
-    R[Recording .mkv] --> P[1 Preprocess]
-    P --> W[audio/mic.wav and nvda.wav]
-    W --> E1[whispercpp]
-    W --> E2[whisper]
-    W --> E3[qwen]
-    W --> E4[granite / granite41]
-    W --> E5[parakeet]
-    W --> E6[kyutai]
-    E1 & E2 & E3 & E4 & E5 & E6 --> C[3 Compare]
-    E1 & E2 & E3 & E4 & E5 & E6 --> F[4 Fuse]
-    C --> CR[compare.md]
-    F --> FT[name.final.txt and .srt]
+flowchart TD
+  A[Input media folder] --> B[Discover supported files]
+  B --> C[Preprocess: extract mic and NVDA WAVs]
+  C --> D[Run six ASR engines sequentially]
+  D --> E[Compare: reference scores or disagreement]
+  D --> F[Fuse: align, vote, optional LLM judge]
+  E --> G[compare.md / compare.json]
+  F --> H[final TXT / SRT and decision audit]
 ```
 
-*The diagram repeats the numbered list above; nothing in it is missing from the text.*
+The default stages are `preprocess,transcribe,compare,fuse`. A folder is scanned non-recursively. Supported inputs are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS. A same-stem MP4 next to an MKV is treated as the MKV playback remux and skipped as a duplicate.
 
-## Step 1: Preprocess
+## Stage 1 — preprocessing
 
-Implemented in `scripts/preprocess.py`, a Python port of the conversion steps in `whisperCPPPipeline.sh`.
+`scripts/preprocess.py` uses ffmpeg to extract the selected audio streams as mono, 16 kHz WAV files:
 
-**Finding the tracks.** The script counts audio streams using ffmpeg only (a stream "exists" if mapping it works). It does not use `ffprobe`, which can fail on files whose video decoder is unavailable.
+- `<name>/audio/mic.wav`
+- `<name>/audio/nvda.wav`
 
-**Splitting.** Depending on what it finds:
+By default the source is OBS stream 1 for the microphone and stream 2 for desktop/screen-reader audio. Stream 0, the full playback mix, is deliberately not decoded. The selected indexes are zero-based audio-stream indexes. If the source has only two streams, specify the appropriate mapping explicitly.
 
-| File has | What happens |
-|---|---|
-| Two or more audio streams (OBS tracks) | `--mic-track` and `--nvda-track` select streams. Only those two are mapped, so ffmpeg never decodes the others. With the recommended layout, stream 0 (the mix) is not touched |
-| One multi-channel stream | The two numbers select channels instead (0 = left, 1 = right), as in the shell script |
-| One mono stream, or no audio | An error: the sources cannot be separated |
+The preprocessing stage can also remux MKV to MP4 without re-encoding. This is a playback convenience; it is not required for ASR. A marker file records the source and stream mapping so that existing WAVs can be reused when valid. Use `--force` to regenerate them.
 
-Both outputs are 16 kHz mono 16-bit PCM WAV, written in one ffmpeg pass to `<name>/audio/mic.wav` and `nvda.wav`. A small file `<name>/audio/split-tracks` records which tracks were used, for example `mic=1 nvda=2`.
+Run this stage alone to validate the extracted tracks before downloading or loading models:
 
-**Skipping.** The split is skipped when both WAVs exist, are newer than the recording, and the marker file matches the requested tracks. Changing `--mic-track` or `--nvda-track` therefore re-splits automatically.
+```bash
+uv run translate DIR --steps preprocess
+```
 
-**Remuxing.** `.mkv` files are copied to `.mp4` without re-encoding, keeping every video and audio track, with the index moved to the front for easy playback. If an audio codec cannot live in MP4 (PCM, for example), the audio is re-encoded to AAC at 192 kb/s and the video is still copied untouched. The `.mkv` is always kept. Disable with `--no-mp4`.
+## Stage 2 — transcription
 
-**Media types.** `.mp4 .mkv .mov .webm .m4a .mp3 .aac .flac .ogg .opus`. An `.mp4` that sits next to an `.mkv` of the same name is treated as that file's remux and skipped.
+The orchestrator gets engine definitions from `scripts/engines.py`. The six registered tags are:
 
-## Step 2: Transcribe
+`whisper`, `qwen`, `granite`, `granite41`, `parakeet`, `kyutai`.
 
-Each engine runs as a separate process, one after the other. That frees GPU memory completely between models, and a crash in one engine cannot affect the others.
+Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/qwen/`.
 
-### Only speech goes to the model
+The wrappers share `scripts/common.py`:
 
-Before any model sees audio, `common.segment_speech` finds the speech with a simple energy detector. This matters because each track is silent while the other speaker talks, and speech models tend to invent text on silence.
+1. Read the preprocessed WAV as float32 and verify its 16 kHz sample rate.
+2. Detect speech using an energy-based detector on 30 ms frames.
+3. Merge speech regions separated by less than `--min-gap-s`, pad region edges and pack nearby speech into chunks around `--target-s`.
+4. Split any remaining chunk that exceeds the model's hard `--chunk-s` limit, preferring a low-energy cut point.
+5. Load the model once for that engine process.
+6. Infer each chunk, retaining model-provided segment timestamps when available; otherwise assign the enclosing chunk's time range.
+7. Write per-track JSON and merged labelled TXT/SRT files.
 
-1. The audio is cut into 30 ms frames and the energy of each is computed.
-2. A frame counts as speech if it is louder than `max(--silence-db, noise floor + 10 dB)`. The noise floor is the 10th percentile of frame energies, so a noisy microphone adapts automatically. `--silence-db` defaults to −50 dBFS.
-3. Speech runs separated by pauses shorter than `--min-gap-s` (0.5 s) are joined. Runs shorter than 0.2 s are dropped as clicks. Each region gets 0.15 s of padding.
-4. Neighbouring regions are packed into chunks of about `--target-s` seconds (default 15), always cutting at a pause. A region longer than the model's hard limit (`--chunk-s`) is split at its quietest point.
+### Speech detection is intentionally simple
 
-The result: the models receive only chunks that contain speech, and each chunk's start and end give the transcript its timestamps.
+This is an energy-based voice activity detector, not a neural speech classifier. The code calculates mean-square energy for each 30 ms frame and converts it to dB. The effective threshold is the greater of `--silence-db` and the tenth-percentile frame energy plus 10 dB. Frames above the threshold are grouped; short gaps are merged; regions shorter than the minimum speech duration are discarded; and a small pad is added around retained speech.
 
-!!! tip "Timestamp precision"
-    Most engines return one text per chunk, so the merged transcript can be no finer than the chunk length. A smaller `--target-s` (for example 8) gives finer interleaving of `[MRH]` and `[NVDA]` lines. A larger one gives the model more context per call. Whisper returns its own sub-segment timestamps, and the fusion step borrows the timing of whichever engine has the finest segments.
+Consequences:
+
+- Quiet speech may be missed if it falls below the threshold.
+- Background noise can be mistaken for speech.
+- A speech region can include a little silence at its edges.
+- Use a less negative `--silence-db` only when you deliberately want a higher threshold; use a more negative value to retain quieter material.
+- `--target-s` controls packing and timestamp granularity; `--chunk-s` is the engine-specific hard maximum.
 
 ### Device selection and fallback
 
-For PyTorch engines, `common.Engine`:
+PyTorch wrappers check whether PyTorch sees a GPU. ROCm builds expose AMD devices through PyTorch's `torch.cuda` API; the log identifies ROCm/HIP when `torch.version.hip` is present. If no usable GPU is detected, inference runs on CPU.
 
-1. Picks the GPU if PyTorch can see one (ROCm builds report GPUs through the `cuda` API) and the model supports it; otherwise the CPU. It logs the GPU name and warns loudly if the installed PyTorch is not a ROCm build.
-2. Loads the model. If loading fails, it falls back to the CPU.
-3. Runs each chunk. On an "out of memory" error it clears the cache and retries once. On any other GPU error, or a second out-of-memory, it reloads the model on the CPU and retries the same chunk. The fallback is sticky for the rest of that run.
+For recognized GPU/runtime failures (including out-of-memory, HIP runtime, invalid device function and device-lost errors), the shared `Engine` can retry. An out-of-memory failure gets one cache-clear and retry on GPU; if it fails again, or another recognized device failure occurs, the model is released, loaded on CPU and the chunk is retried. CPU fallback remains active for the rest of that engine process. Non-device input/configuration errors are not silently converted into CPU retries.
 
-The result files record the final device and whether a fallback happened (`pipeline.device`, `pipeline.fell_back_to_cpu`). Pass `--no-cpu-fallback` to get an exception instead.
+Use `--no-cpu-fallback` to make recognized GPU failures fatal. Parakeet is always CPU via ONNX Runtime. See [AMD GPU and ROCm](../hardware/rocm.md).
 
-Parakeet runs through ONNX Runtime and is always on the CPU. The whisper.cpp engine uses whichever GPU backend your whisper.cpp build has.
+### Shared options
 
-### Outputs
+All wrappers expose a common option vocabulary for language, temperature, beam size, prompt, token limit, threads, seed and Whisper-family thresholds. Each wrapper declares what it can actually apply. Unsupported explicitly supplied settings are reported once and ignored. See [Speech engines](engines.md) for the per-model mapping.
 
-Each engine writes four files into `<name>/<engine>/` in whisper.cpp's split-mode shapes. See [Output files](outputs.md) and [File formats](../reference/formats.md).
+## Stage 3 — comparison
 
-### Skipping and forcing
+`scripts/compare_models.py` loads the engine JSON and compares each track separately. With a reference transcript, it calculates WER, CER and substitution/deletion/insertion counts. Without a reference, it reports pairwise normalized disagreement and each engine's average distance from the others.
 
-An engine skips a recording when `<name>/<engine>/<name>.merged.txt` exists, is not empty, and is newer than the recording. That file is written last, so it doubles as a "finished" marker: an interrupted run leaves no marker and is redone. `--force` redoes everything, including the audio split.
+Outputs:
 
-## Step 3: Compare
+- `<name>/compare.md` — human-readable tables.
+- `<name>/compare.json` — machine-readable scores and metadata.
 
-`scripts/compare_models.py` loads every engine folder of a recording, normalises the text, and writes `<name>/compare.md` and `compare.json`. See [Comparing engines](comparing.md).
+A reference for each track can be placed at `<name>/ref.mic.txt` and `<name>/ref.nvda.txt`. Comparison is meaningful only when at least two engines have output. Agreement is not accuracy; a shared mistake remains invisible without ground truth. See [Comparing engines](comparing.md).
 
-## Step 4: Fuse
+## Stage 4 — fusion
 
-`scripts/fuse_transcripts.py` aligns all engines word by word, votes, and uses a small LLM only for contested spots. See [Fusing transcripts](fusion.md).
+`scripts/fuse_transcripts.py` processes the microphone and screen-reader tracks separately because their word streams are independent. It normalizes each transcript, chooses a medoid pivot, aligns other engines to it, groups disagreements into regions, and counts one vote per engine. A strict majority wins. A small causal language model is loaded lazily only when a contested region needs a decision, unless `--judge-all` is set.
 
-## Running the steps individually
+The judge is constrained to score the candidate option letters; it cannot create new transcript words. If its winning probability is below `--min-conf`, plurality and then the priority order resolve the region. The output is reassembled using the best-formatted engine for punctuation/capitalization and the engine with the most segments for timing.
 
-| To do this | Run |
-|---|---|
-| Split audio only | `uv run translate DIR --steps preprocess` |
-| One engine | `uv run scripts/qwen_pipeline.py DIR` (see [Command-line options](../reference/cli.md)) |
-| One engine, tagged differently | `uv run scripts/granite_pipeline.py DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b` |
-| Compare only | `uv run scripts/compare_models.py DIR` |
-| Fuse only | `uv run scripts/fuse_transcripts.py DIR` |
+Outputs:
 
-Every engine script preprocesses what it needs, so you can run one without running `translate` first.
+- `<name>.final.txt` — final labelled transcript.
+- `<name>.final.srt` — matching SubRip captions.
+- `<name>/final/<name>.mic.json` and `<name>.nvda.json` — per-track fused JSON.
+- `<name>/final/decisions.json` — audit trail of disagreement regions and decisions.
 
-## Error handling
+Read [Fusing transcripts](fusion.md) for the algorithm and its limitations.
 
-- A failing recording does not stop the others in the same engine run; the script prints a summary and exits with status 1 if anything failed.
-- A failing engine does not stop the other engines in `translate`. Use `--stop-on-error` to change that.
-- `translate` exits 0 on success, 1 if any step reported a problem, and 2 for a usage error (unknown engine, bad folder).
+## Skipping, resuming and forcing
+
+Each engine uses its merged TXT file as a completion marker. A non-empty marker newer than the source means that engine can be skipped. The final transcript is also skipped when it is newer than the source and the selected engine inputs. Preprocessing uses its own marker and source/track metadata. This makes interrupted runs restartable.
+
+Use `--force` when you change stream mapping, labels, segmentation settings, model IDs or any upstream behavior and want to guarantee regenerated output. If you only change the fusion judge or voting options, run `--steps fuse --force`; ASR does not need to be repeated.
+
+## Run stages independently
+
+```bash
+uv run translate DIR --steps preprocess
+uv run translate DIR --steps transcribe
+uv run translate DIR --steps compare
+uv run translate DIR --steps fuse --force
+```
+
+You can select multiple stages, for example `--steps compare,fuse`. The order in the orchestrator is always preprocess, transcribe, compare, fuse, regardless of the order in the comma-separated argument.
+
+## Failure behavior and exit codes
+
+A failed engine is recorded and later engines continue unless `--stop-on-error` is set. A stage-level failure is included in the final summary. Exit code 0 means all requested stages reported success; 1 means one or more processing failures or no input media; 2 indicates a command-line or input-folder validation error. Partial outputs can remain after a failure and are useful for resuming or debugging.

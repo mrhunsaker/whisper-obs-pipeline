@@ -1,7 +1,7 @@
 site_name: whisper-obs-pipeline
 site_description: >-
-  Batch transcription of OBS multitrack recordings with seven speech engines on an AMD GPU,
-  fused into one labelled transcript by agreement voting and a small LLM tie-breaker.
+  Local transcription of OBS multitrack recordings with six speech-recognition engines,
+  comparison, auditable agreement-based fusion and labelled captions.
 site_url: https://mrhunsaker.github.io/whisper-obs-pipeline/
 repo_url: https://github.com/mrhunsaker/whisper-obs-pipeline
 repo_name: mrhunsaker/whisper-obs-pipeline
@@ -13,8 +13,7 @@ exclude_docs: |
 theme:
   name: material
   language: en
-  # Deliberately no navigation.instant: full page loads keep screen-reader focus and
-  # page-title announcements predictable.
+  # Full page loads keep screen-reader focus and page-title announcements predictable.
   features:
     - navigation.sections
     - navigation.top
@@ -80,10 +79,11 @@ nav:
   - User guide:
       - Recording in OBS: guide/obs-recording.md
       - How the pipeline works: guide/pipeline.md
-      - Output files: guide/outputs.md
-      - Speech engines: guide/engines.md
+      - Speech engines and models: guide/engines.md
       - Fusing transcripts: guide/fusion.md
       - Comparing engines: guide/comparing.md
+      - Output files: guide/outputs.md
+      - Codebase tour: guide/codebase.md
       - The whisper.cpp shell script: guide/shell-script.md
   - AMD GPU and ROCm: hardware/rocm.md
   - Reference:

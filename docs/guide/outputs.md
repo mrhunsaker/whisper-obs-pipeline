@@ -1,82 +1,82 @@
 # Output files
 
-Everything the pipeline makes for a recording lives either beside it (the deliverables) or in a folder named after it (everything else). For a recording `<name>.mkv`:
+The pipeline stores final deliverables beside the original recording and intermediate artifacts in a directory named after the recording's stem.
+
+For `demo.mkv`:
 
 ```text
-<name>.mkv                         your original, never modified
-<name>.mp4                         playback remux (skip with --no-mp4)
-<name>.final.txt                   the fused final transcript
-<name>.final.srt                   the same as captions
-<name>/
-    audio/
-        mic.wav                    16 kHz mono, microphone
-        nvda.wav                   16 kHz mono, screen reader
-        split-tracks               "mic=1 nvda=2"
-    whispercpp/
-        <name>.mic.json            one folder per engine, four files each
-        <name>.nvda.json
-        <name>.merged.srt
-        <name>.merged.txt
-    whisper/    qwen/    granite/    granite41/    parakeet/    kyutai/
-    final/
-        <name>.mic.json            the fused result per track
-        <name>.nvda.json
-        <name>.merged.srt
-        <name>.merged.txt
-        decisions.json             audit trail of every disagreement
-    compare.md
-    compare.json
+demo.mkv                         original recording; never modified
+demo.mp4                         optional playback remux (unless --no-mp4)
+demo.final.txt                   final labelled transcript
+demo.final.srt                   matching timed captions
+demo/
+  audio/
+    mic.wav                      16 kHz mono microphone audio
+    nvda.wav                     16 kHz mono screen-reader audio
+    split-tracks                 preprocessing completion/mapping marker
+  whisper/
+    demo.mic.json
+    demo.nvda.json
+    demo.merged.txt
+    demo.merged.srt
+  qwen/                           same four output types
+  granite/
+  granite41/
+  parakeet/
+  kyutai/
+  final/
+    demo.mic.json                fused microphone transcript
+    demo.nvda.json               fused screen-reader transcript
+    demo.merged.txt
+    demo.merged.srt
+    decisions.json               audit of every disagreement region
+  compare.md                     readable comparison report
+  compare.json                   machine-readable comparison report
 ```
 
-## The deliverables
+Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command runs six registered engines. The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
 
-| File | Contents |
+## Final deliverables
+
+| File | Meaning |
 |---|---|
-| `<name>.final.txt` | One line per segment, ordered by time: `[MRH] text` or `[NVDA] text`. No timestamps |
-| `<name>.final.srt` | The same lines as numbered SRT cues with `HH:MM:SS,mmm` times |
+| `<name>.final.txt` | Plain text, one line per timed segment: `[MRH] words` or `[NVDA] words`. |
+| `<name>.final.srt` | Same labelled text in numbered SubRip cues with `HH:MM:SS,mmm` timestamps. |
 
-The merge rule matches `whisperCPPPipeline.sh` exactly: segments are ordered by start time (the microphone first on ties), and segments that consist only of an annotation such as `[BLANK_AUDIO]` or `(silence)` are dropped. A test compares the output byte for byte with the shell script's own merge code.
+The final TXT and SRT contain both sources interleaved by cue start time. If two segments begin at the same time, the microphone stream is ordered before the screen-reader stream, matching the shared merge rule.
 
-## Per-engine folders
+## Per-engine outputs
 
-Each engine folder holds the same four files, so you can read any engine's result the same way:
+Every Python engine directory contains:
 
-| File | Contents |
-|---|---|
-| `<name>.mic.json`, `<name>.nvda.json` | Per-track transcripts in whisper.cpp's JSON layout, plus a `pipeline` block with device and speed. See [File formats](../reference/formats.md) |
-| `<name>.merged.srt`, `<name>.merged.txt` | That engine's two tracks merged by time with labels. `merged.txt` is written last and doubles as the "finished" marker |
+- `<name>.mic.json` — microphone transcript in a whisper.cpp-compatible JSON structure;
+- `<name>.nvda.json` — screen-reader transcript in the same structure;
+- `<name>.merged.txt` — both tracks merged by time as labelled plain text;
+- `<name>.merged.srt` — both tracks merged by time as SRT.
 
-The folder names are the engine tags: `whispercpp`, `whisper`, `qwen`, `granite`, `granite41`, `parakeet`, `kyutai`.
+The JSON includes `model`, `params`, `result`, and `transcription`. Each transcription segment contains `timestamps.from/to`, `offsets.from/to` in milliseconds, and `text`. The pipeline adds a `pipeline` metadata object with source file, audio stream, label, device, fallback status and processing statistics where available. See [File formats](../reference/formats.md).
 
-## The final folder
+The merged TXT is written last and serves as the engine's completion marker. An empty or stale marker causes the engine to be run again.
 
-`<name>/final/` has the same four files as an engine folder, produced by the fusion step, plus `decisions.json`. Read it to see exactly why a word is in the final transcript: every disagreement, the competing readings, which engines voted for each, who decided and, for language-model decisions, the probabilities it gave. See [Fusing transcripts](fusion.md#the-audit-trail).
+## Preprocessed audio
 
-## Reports
+`audio/mic.wav` and `audio/nvda.wav` are mono 16 kHz PCM WAV files. All ASR engines consume these same samples, so engine comparisons are not affected by different extraction paths. The `split-tracks` marker records which stream indexes were extracted and allows the preprocessing step to determine whether existing WAVs can be reused.
 
-`compare.md` is a readable report; `compare.json` has the same numbers for scripts. See [Comparing engines](comparing.md).
+## Fused outputs and decision audit
 
-## Disk usage
+The `final/` directory contains per-track fused JSON and merged TXT/SRT files. `decisions.json` is the most important diagnostic artifact: it records which engines participated, the pivot transcript, the formatting source, the number of regions handled by each method, each region's surrounding context, candidate readings, vote counts, selected reading and optional judge probabilities.
 
-| Item | Size |
-|---|---|
-| `audio/mic.wav` + `nvda.wav` | About 230 MB per hour of recording together (16 kHz, 16-bit, mono: roughly 115 MB per hour each) |
-| Each engine folder | Tens to hundreds of kilobytes of text |
-| Models | Several GB per model, stored once in the Hugging Face cache, not per recording |
+The audit is intended to make human review targeted. Pay particular attention to `llm` and `fallback-plurality` decisions, and to any regions where the candidate strings are long or semantically important.
 
-## What is safe to delete
+## Comparison outputs
 
-| Delete | Effect |
-|---|---|
-| `<name>/audio/` | Regenerated by the next run. Safe once all engines finished; keeping it makes re-runs faster and guarantees every engine hears identical samples |
-| `<name>/<engine>/` | That engine is re-run next time |
-| `<name>/final/`, `<name>.final.*` | Fusion is re-run next time |
-| `<name>/compare.*` | Regenerated by the compare step |
+- `compare.md` is a readable report with word counts, WER/CER when a reference is available, pairwise disagreement, runtime factor and device metadata.
+- `compare.json` stores the same information for programmatic use.
 
-## Re-runs and staleness
+Without a reference, the report measures consensus rather than accuracy. See [Comparing engines](comparing.md).
 
-Everything is skipped when its output is newer than its inputs. The final transcript is rebuilt when any engine output is newer than it, so adding another engine and re-running updates the fusion without redoing the others. `--force` redoes a step regardless.
+## Re-running and cleanup
 
-## Output from older versions
+Completed engine outputs are reused when the non-empty merged TXT marker is newer than the source recording. The final transcript is reused when it is newer than the source and the selected engine JSON inputs. Use `--force` to regenerate a stage.
 
-Earlier runs of `whisperCPPPipeline.sh` wrote `<name>.mic.json`, `<name>.merged.txt` and friends directly beside the recording. The compare and fuse steps still find those files as the `whispercpp` engine when there is no `<name>/whispercpp/` folder.
+You may remove an individual engine directory to make that engine run again, or remove `final/` and the top-level final TXT/SRT to regenerate fusion. Do not delete the audio directory if you want to preserve the preprocessing work. For a completely clean run, remove the recording's generated folder and final files, then run the pipeline again.

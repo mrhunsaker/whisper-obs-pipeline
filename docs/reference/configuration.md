@@ -1,70 +1,101 @@
 # Configuration and environment
 
-## Environment variables
+The main entry point is `run_all.py` (the `translate` command). Its command-line options are the primary interface. Most options can also be given a default through the repository-root `.env` file using a `WOP_` prefix. Explicit command-line arguments take precedence over environment defaults.
 
-| Variable | Used by | Effect |
+## .env defaults
+
+Create or edit `.env` in the repository root. The file uses simple `KEY=VALUE` lines; blank lines and lines beginning with `#` are ignored. Existing process environment variables win over values in `.env`.
+
+Examples:
+
+```dotenv
+WOP_DEVICE=auto
+WOP_LANGUAGE=en
+WOP_ENGINES=qwen,granite41,parakeet,kyutai
+WOP_TARGET_S=15
+WOP_JOBS=4
+WOP_JUDGE=granite
+WOP_MIN_CONF=0.5
+WOP_NO_MP4=1
+```
+
+The orchestrator derives environment names from every argparse destination: uppercase the option destination and prepend `WOP_`. For example, `--skip-engines` maps to `WOP_SKIP_ENGINES`, `--mic-track` maps to `WOP_MIC_TRACK`, and `--no-cpu-fallback` maps to `WOP_NO_CPU_FALLBACK`. Boolean store flags accept `1`, `true`, `yes` or `on`. Values are converted using the option's declared type when one exists. Invalid typed values are ignored with a warning.
+
+Do not commit private paths or credentials in `.env`. This project does not require model-service credentials for its default checkpoints.
+
+## Vocabulary dictionary
+
+The repository-root `.dictionary` file is a plain UTF-8 vocabulary list:
+
+```text
+# Product names and specialist terms
+NVDA
+JAWS
+ARIA
+WebAIM
+```
+
+Blank lines and lines whose first non-space character is `#` are ignored. Remaining terms are joined into a comma-separated prompt. The dictionary supplies spelling/context hints; it is not a command or instruction to the model.
+
+- `--prompt "term one, term two"` overrides the dictionary for that invocation.
+- `--dictionary PATH` selects another dictionary file.
+- Engines without a prompt/context input (Parakeet and Kyutai in this implementation) skip it.
+- The orchestrator forwards prompts only to engines registered as prompt-capable.
+
+## Environment variables used by libraries and devices
+
+| Variable | Consumer | Effect |
 |---|---|---|
-| `WHISPER_HOME` | `translate` | Default for `--whisper-home` |
-| `HIP_VISIBLE_DEVICES` | PyTorch, ROCm | Set by `--gpu-index`; restricts which GPU is visible |
-| `HSA_OVERRIDE_GFX_VERSION` | ROCm | Set by `--hsa-override`; presents the GPU as another architecture |
-| `HF_HOME` | Hugging Face libraries | Where models are cached (default `~/.cache/huggingface`) |
-| `HF_HUB_OFFLINE=1` | Hugging Face libraries | Never touch the network; use cached models only |
-| `TOKENIZERS_PARALLELISM` | Hugging Face tokenizers | Set to `false` by the scripts unless you set it |
+| `HF_HOME` | Hugging Face Hub / Transformers | Cache root for downloaded model files. Default is typically `~/.cache/huggingface`. |
+| `HF_HUB_OFFLINE=1` | Hugging Face Hub | Prevent network access; all required files must already be cached. |
+| `HIP_VISIBLE_DEVICES` | ROCm / PyTorch | Selects which AMD GPU is visible. `--gpu-index` sets this before PyTorch is imported. |
+| `HSA_OVERRIDE_GFX_VERSION` | ROCm | Overrides the reported GPU architecture. `--hsa-override` sets it; use only when you understand the compatibility implications. |
+| `TOKENIZERS_PARALLELISM` | Hugging Face tokenizers | Defaults to `false` in the shared runtime to avoid tokenizer worker contention. |
+| `WHISPER_HOME` | whisper.cpp integration | Default whisper.cpp installation directory where that integration is used. The standalone Bash workflow has its own configuration. |
 
-No account or access token is required for any default model.
+The `translate` application sets GPU-related variables before model imports. Setting them after PyTorch has initialized may have no effect.
 
-## Defaults
+## Application defaults
 
-| Setting | Default | Where to change it |
+| Setting | Default | Notes |
 |---|---|---|
-| Mic and screen-reader streams | `1` and `2` (0-based audio streams; stream 0 is the mix) | `--mic-track`, `--nvda-track` |
-| Labels | `MRH` and `NVDA` | `--mic-label`, `--nvda-label` |
-| Language | English (`en`) | `--language` (`auto` lets Whisper and Qwen detect it) |
-| Chunk target length | 15 s | `--target-s` |
-| Silence floor | −50 dBFS | `--silence-db` |
-| Pause that splits speech | 0.5 s | `--min-gap-s` |
-| Device | GPU if available, then CPU fallback | `--device`, `--no-cpu-fallback` |
-| Engines | all seven | `--engines`, `--skip-engines` |
-| Fusion model | `ibm-granite/granite-4.0-micro` | `--judge` |
-| LLM confidence floor | 0.5 | `--min-conf` |
+| Input folder | Current directory | Non-recursive scan |
+| Stages | preprocess, transcribe, compare, fuse | Select with `--steps` |
+| ASR engines | All six registered engines | Select with `--engines` or exclude with `--skip-engines` |
+| Microphone stream | 1 | Zero-based audio-stream index |
+| Screen-reader stream | 2 | Zero-based audio-stream index |
+| Labels | `MRH`, `NVDA` | Change with `--mic-label` and `--nvda-label` |
+| Language | `en` | `auto` is meaningful for Whisper and Qwen; some configured models are English-only |
+| Target speech chunk | 15 seconds | Smaller chunks provide finer interleaving and more calls |
+| Silence floor | -50 dBFS | Energy detector threshold floor |
+| Minimum gap | 0.5 seconds | Shorter pauses are merged into one speech region |
+| Preprocess parallel jobs | Up to 4 | Set with `--jobs` |
+| Device | auto | PyTorch GPU where available, otherwise CPU; recognized GPU failures can trigger fallback |
+| Fusion judge | Granite 4.0 micro | Alias `granite`; see [fusion](../guide/fusion.md) |
+| Judge confidence floor | 0.5 | Below this, plurality/priority wins |
 
-Segmentation constants that are not options: 30 ms analysis frames, a noise floor taken as the 10th percentile of frame energy plus 10 dB, speech runs shorter than 0.2 s discarded, 0.15 s of padding around each speech region. They live in `common.segment_speech`.
+Engine-specific hard chunk limits and option support are documented in [Speech engines](../guide/engines.md).
 
-## Where behaviour is defined
+## Model cache and offline operation
 
-| What | File |
-|---|---|
-| Which engines exist, their arguments and the accuracy prior | `scripts/engines.py` |
-| Where files go | `scripts/layout.py` |
-| Word normalisation used by compare and fuse | `scripts/textnorm.py` |
-| Audio splitting and MP4 remux | `scripts/preprocess.py` |
-| Chunking, device fallback, output writing (all PyTorch/ONNX engines) | `scripts/common.py` |
-| The whisper.cpp stage | `scripts/whispercpp_runner.py` |
-
-## When work is skipped
-
-| Step | Skipped when |
-|---|---|
-| Split audio | both WAVs exist, are newer than the recording, and `split-tracks` matches the requested tracks |
-| MP4 remux | the `.mp4` exists and is newer than the `.mkv` |
-| An engine | `<name>/<engine>/<name>.merged.txt` exists, is non-empty and is newer than the recording |
-| Fusion | `<name>.final.txt` exists and is newer than the recording and every engine's JSON |
-
-`--force` overrides all of these.
-
-## Exit status
-
-| Program | 0 | 1 | 2 |
-|---|---|---|---|
-| `translate` | Everything ran | At least one step reported a problem | Usage error (unknown engine or step, bad folder, identical track numbers) |
-| Engine scripts | All recordings done or skipped | At least one recording failed | |
-| `fuse_transcripts.py` | Done | A recording failed | |
-| `check_rocm.py` | ROCm build and no CUDA packages | A problem was found | |
-
-## Machine-readable logs
-
-All progress goes to standard error with a prefix (`[run_all]`, `[preprocess]`, `[pipeline]`, `[fuse]`, `[whisper.cpp]`). Standard output carries only the comparison report. To keep a log:
+The first run downloads model weights and processor/tokenizer files from Hugging Face. The cache is reused on later runs. To move to an offline machine, pre-download every ASR checkpoint and the judge checkpoint you intend to use, preserve the Hugging Face cache, and set:
 
 ```bash
-uv run translate DIR 2>&1 | tee run.log
+export HF_HUB_OFFLINE=1
 ```
+
+Offline mode does not download missing files; a missing or incomplete cache will cause model loading to fail.
+
+## Reproducibility
+
+- `--seed` sets the PyTorch random seed in wrappers that support it. It matters primarily when sampling is enabled with a positive temperature.
+- `--temperature 0` requests deterministic decoding for engines that implement the option.
+- `--beam-size` changes the decoding search where supported.
+- Model versions, dependency versions, device, runtime and decoding options all affect results. Keep the repository lockfile and the exact model IDs if you need to reproduce a run.
+- GPU kernels and runtime versions can still produce small differences; a seed is not a guarantee of bit-for-bit determinism across hardware.
+
+## GPU selection and fallback
+
+Use `--device cpu` to force CPU. The default `auto` mode checks whether PyTorch can see a GPU. `--gpu-index` sets `HIP_VISIBLE_DEVICES`; on hybrid laptops, check the index in the runtime environment rather than assuming it matches a desktop GPU index. `--hsa-override` sets `HSA_OVERRIDE_GFX_VERSION` for GPUs whose architecture is not recognized by the installed ROCm release.
+
+Recognized GPU/runtime errors can trigger CPU fallback. `--no-cpu-fallback` disables that behavior and makes the failure visible. Parakeet is CPU-only regardless of this setting. See [AMD GPU and ROCm](../hardware/rocm.md).

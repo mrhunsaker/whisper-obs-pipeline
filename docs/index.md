@@ -1,57 +1,77 @@
 # whisper-obs-pipeline
 
-I record software demos in which two voices speak at once: mine, and a screen reader (NVDA) announcing what is on screen. Both need to be in the transcripts and captions, and each needs a label, so a reader can tell what I said from what the screen reader announced. This project records the two voices on separate tracks in OBS, transcribes each track on its own, and merges them by time into one labelled transcript and caption file:
+**A local, multi-engine transcription pipeline for recordings with separate microphone and screen-reader audio.**
+
+This project is designed for software demonstrations in which a person speaks while a screen reader such as NVDA reads interface content aloud. It preserves the two sources as separate labelled transcript streams, then merges them by timestamp into one transcript and one SubRip caption file.
 
 ```text
-[MRH] Okay, I'm starting on the worksheet now.
-[NVDA] Heading level one, Beginning Worksheet.
-[NVDA] Link, Question one.
-[MRH] Let me open the first question.
+[MRH] I am opening the settings page.
+[NVDA] Heading level one, Settings.
+[NVDA] Button, Save.
+[MRH] I will change the first option.
 ```
 
-It started as a single Bash script around [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It has since grown into a pipeline that runs **seven speech-recognition engines** on an AMD GPU, compares them, and produces one final transcript by **agreement voting**, with a small Qwen or Granite language model deciding only the spots where the engines genuinely cannot agree.
+The Python application runs six speech-recognition engines independently, compares their transcripts, and fuses their readings by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
-## What you get
+## Start here
 
-For a recording named `2026-10-24 12-25-06.mkv`:
+1. [Installation](getting-started/installation.md) — install Python, dependencies and ffmpeg.
+2. [Quick start](getting-started/quickstart.md) — record correctly in OBS and run your first folder.
+3. [Recording in OBS](guide/obs-recording.md) — understand stream numbering and verify track isolation.
+4. [How the pipeline works](guide/pipeline.md) — follow a recording through every stage.
+5. [Speech engines](guide/engines.md) — understand every ASR model, its runtime and its limitations.
+6. [Fusing transcripts](guide/fusion.md) — understand how the final words are selected.
+7. [Output files](guide/outputs.md) and [file formats](reference/formats.md) — inspect every generated artifact.
 
-| File or folder | What it is |
-|---|---|
-| `2026-10-24 12-25-06.final.txt` | The fused final transcript, one `[LABEL] text` line per segment |
-| `2026-10-24 12-25-06.final.srt` | The same lines as timed captions |
-| `2026-10-24 12-25-06.mp4` | A playback copy of the recording (no re-encode, all audio tracks kept) |
-| `2026-10-24 12-25-06/` | Everything else: the split audio, one sub folder of results per engine, the comparison report, and the audit trail of every decision the fusion made |
+## What the application does
 
-## The pipeline in four steps
+| Stage | Purpose | Main output |
+|---|---|---|
+| Preprocess | Extract the microphone and screen-reader streams as 16 kHz mono WAV files; optionally remux MKV to MP4 without re-encoding | `<recording>/audio/mic.wav`, `nvda.wav` |
+| Transcribe | Run selected engines sequentially, one process per engine | `<recording>/<engine>/` |
+| Compare | Calculate reference accuracy when ground truth exists, otherwise inter-engine disagreement | `compare.md`, `compare.json` |
+| Fuse | Align words, vote on disagreements, optionally invoke the constrained LLM judge | `<name>.final.txt`, `<name>.final.srt`, `final/decisions.json` |
 
-1. **Preprocess.** Split the recording's audio tracks into one WAV for the microphone and one for the screen reader. The OBS playback mix on track 1 is never decoded.
-2. **Transcribe.** Run every engine on both WAVs. Each engine writes to its own sub folder, in the same file formats whisper.cpp produces.
-3. **Compare.** Score the engines against each other, or against a reference text if you supply one.
-4. **Fuse.** Align all engines word by word, accept what they agree on, take a majority vote where they differ, and ask a small LLM to choose between the readings only when there is no majority.
+The default OBS mapping is zero-based: stream 0 is the playback mix and is not decoded; stream 1 is the microphone; stream 2 is desktop/screen-reader audio. If your recording has a different layout, change `--mic-track` and `--nvda-track`.
 
-One command does all of it:
+## The six Python ASR engines
 
-```bash
-uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
-```
+| Output tag | Model | Runtime | GPU support in this project |
+|---|---|---|---|
+| `whisper` | OpenAI Whisper large-v3 | Transformers + PyTorch | ROCm GPU, CPU fallback |
+| `qwen` | Qwen3-ASR 1.7B | `qwen-asr` Transformers backend | ROCm GPU, CPU fallback |
+| `granite` | IBM Granite Speech 5.0 2B | Transformers | ROCm GPU, CPU fallback |
+| `granite41` | IBM Granite Speech 4.1 2B | Transformers | ROCm GPU, CPU fallback |
+| `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
+| `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
 
-## Where to go next
+These are the engines registered for `translate`. The original whisper.cpp implementation is not a seventh Python engine; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
-- New here? Start with [Installation](getting-started/installation.md), then the [Quick start](getting-started/quickstart.md).
-- Setting up OBS? See [Recording in OBS](guide/obs-recording.md).
-- Want to know why the final transcript says what it says? Read [Fusing transcripts](guide/fusion.md).
-- Looking for a flag? See the [Command-line options](reference/cli.md).
-- Something broke? See [Troubleshooting](help/troubleshooting.md).
-- Using an AMD GPU (this project's main target)? See [AMD GPU and ROCm](hardware/rocm.md).
+## Important characteristics
 
-## Design principles
+- **Local processing.** Audio is processed on your machine. Model weights are downloaded from Hugging Face on first use and cached; no remote transcription service is part of the pipeline.
+- **Track isolation.** Both source tracks are extracted once and reused, so every engine receives the same WAV samples.
+- **Speech-focused chunks.** An energy-based detector removes long quiet regions and packs speech into model-sized chunks.
+- **Fault isolation.** Engines run in separate processes. A failed engine normally does not prevent later engines from running.
+- **Resume support.** Completed outputs are skipped when their completion marker is newer than the source. Use `--force` to redo work.
+- **Auditable fusion.** Every disagreement, candidate reading, vote and decision is recorded in JSON.
+- **No invented fusion text.** The judge can select an engine's candidate reading; it cannot author a new transcript passage.
 
-- **Everything runs locally.** No audio or text leaves your machine. Models are downloaded once from Hugging Face and cached.
-- **AMD first, with a safety net.** Every PyTorch engine uses the ROCm GPU and falls back to the CPU automatically on a load failure, a HIP error or repeated out-of-memory.
-- **Never waste work.** Finished steps are skipped on re-runs. Only speech is sent to the models. Only the two tracks that matter are decoded.
-- **Show your reasoning.** The fusion step writes down every disagreement, who voted for what, and what decided it.
-- **Plain, accessible output.** Plain text and SRT files, a documented JSON format, and a documentation site written to work well with screen readers.
+## Choose a guide by task
 
-## Project status
+- [Installation](getting-started/installation.md) and [Quick start](getting-started/quickstart.md)
+- [Model-by-model guide](guide/engines.md)
+- [Pipeline internals](guide/pipeline.md) and [Codebase tour](guide/codebase.md)
+- [Comparison and accuracy evaluation](guide/comparing.md)
+- [Fusion algorithm and tuning](guide/fusion.md)
+- [Configuration and environment variables](reference/configuration.md)
+- [Command-line reference](reference/cli.md)
+- [Troubleshooting](help/troubleshooting.md) and [FAQ](help/faq.md)
+- [AMD GPU / ROCm setup](hardware/rocm.md)
+- [Development, tests and extension points](development/contributing.md)
 
-The preprocessing, engine orchestration, comparison and fusion logic are covered by an automated test that runs without a GPU or any model downloads. The model-specific loading code was written from the models' published documentation; the [Changelog](development/changelog.md) and [Troubleshooting](help/troubleshooting.md) pages list known limits. See the repository's `LICENSE` file for the licence.
+## Project scope and limitations
+
+The application does not perform speaker diarization inside a single mixed track. It relies on the recording having separate audio streams for the microphone and screen reader. It does not guarantee a correct transcript: ASR systems can share errors, synthetic speech can be difficult, and the energy detector can omit quiet speech. The comparison report is a measure of agreement unless a reference transcript is supplied. Always review important output against the recording.
+
+For a complete walkthrough, begin with [Installation](getting-started/installation.md).

@@ -1,63 +1,75 @@
 # Frequently asked questions
 
-## General
+## What does the program do?
 
-**Why seven engines for one transcript?**
-Different models make different mistakes. When several independent ones agree on a word, it is very likely right; where they differ, the pattern of disagreement shows exactly which words deserve attention. The fusion step uses that, and the comparison step lets you measure which engine is best on your own audio.
+It extracts two audio streams from a recording, transcribes each independently with six Python ASR engines, compares their outputs, and combines the candidate readings into one time-ordered labelled transcript and SRT caption file. It is designed for recordings where a human microphone and a screen reader are recorded separately.
 
-**Do I have to run all of them?**
-No. `--engines` picks a subset and `--skip-engines` leaves some out. Three independent engines is the practical minimum for majority votes. Anything finished is skipped on re-runs, so you can add engines later and re-fuse.
+## Why six engines?
 
-**Does anything leave my computer?**
-No audio or transcripts leave your machine. The only network traffic is downloading models from Hugging Face the first time each is used. Set `HF_HUB_OFFLINE=1` once models are cached to prevent even that.
+Different model families make different mistakes. Independent outputs provide candidate readings for the voting stage and make disagreement visible. More models are not automatically better: correlated errors reduce the value of another vote, and no voting system can detect an error shared by every engine.
 
-**Why English only?**
-Every recording this project was built for is English, so the engines are configured for English, including English-only variants such as Parakeet v2. The Whisper, Qwen3 and Granite models are multilingual underneath; changing the language settings in `scripts/engines.py` is the starting point if you need others.
+## Which models are actually run?
 
-**Can I use files that are not OBS multitrack recordings?**
-Yes, if the sources are on separate streams or channels. A file with a single stereo stream is split by channel (left = first source, right = second). A mono file, or a file where everything is mixed into one track, cannot be separated afterwards.
+The six tags registered for `translate` are `whisper`, `qwen`, `granite`, `granite41`, `parakeet` and `kyutai`. Their default checkpoint IDs, runtimes, supported options and limitations are documented in [Speech engines](../guide/engines.md). The original whisper.cpp Bash pipeline is a separate application, not an additional engine in the default Python run.
 
-## Results
+## Do I have to run every engine?
 
-**Why does the final transcript sometimes differ from my favourite engine?**
-Because on those words the other engines outvoted it, or the language model preferred another reading. Look the word up in `<name>/final/decisions.json` to see who voted for what.
+No. Use `--engines qwen,granite41,parakeet` to select a subset, or `--skip-engines whisper` to omit one from the default set. Three or more independent engines are preferable for useful strict-majority voting. Completed engine outputs are skipped on later runs, so you can add engines and re-run fusion.
 
-**Is the language model rewriting my transcript?**
-No. It is only asked to choose among readings that engines actually produced, in places where there is no majority. It never generates text. See [Fusing transcripts](../guide/fusion.md#the-language-model-as-decision-maker).
+## Does the program send audio or transcripts to a service?
 
-**Can I get a transcript without any LLM?**
-Yes: `--no-llm` uses majority, then plurality, then the accuracy prior.
+The application performs inference locally. It downloads model files from Hugging Face on first use and stores them in the local cache. It does not send recordings to a hosted transcription API. To prohibit model downloads after pre-caching, set `HF_HUB_OFFLINE=1`.
 
-**Which engine is the most accurate?**
-It depends on your audio, which is why the project includes [a comparison tool](../guide/comparing.md). With a reference transcript for a few minutes of a recording you will know within a minute.
+## Why are there two audio tracks?
 
-**Why are some lines in `final.txt` coarser in time than others?**
-The final transcript uses the segment timing of the engine with the finest segments. If that is a chunk-level engine, a line covers a whole chunk. Lower `--target-s` for finer chunks.
+The program does not perform diarization on one mixed waveform. It expects the microphone and screen-reader audio to be isolated in different audio streams (or, for a single stereo stream, different channels). Each track is transcribed and fused separately, then the results are interleaved by timestamp.
 
-## Hardware and speed
+## Can I process an ordinary audio file?
 
-**Do I need a GPU?**
-No, but PyTorch engines on a CPU are slow. Parakeet is designed for the CPU and is fast there.
+Yes, provided the two sources are available as separate streams or channels. A mono file with both voices already mixed cannot be separated by this program. You can still process one source by mapping the desired stream to one of the input tracks, but the second transcript track may be empty or invalid depending on the media layout.
 
-**Why is Parakeet on the CPU?**
-Running it with PyTorch needs NeMo or a much newer Transformers release than this project's pin, which would also try to replace the ROCm PyTorch. The ONNX route has no such conflict. ONNX Runtime's ROCm provider is not installed.
+## Why does stream 0 not get transcribed?
 
-**Why are the engines run one after another and not in parallel?**
-So each model has the whole GPU, and so one engine's crash or memory use cannot affect another. The result is slower than parallel runs would be on a large GPU, and safer on a laptop.
+In the recommended OBS layout, stream 0 is the full playback mix. Streams 1 and 2 are the isolated microphone and desktop audio. The mix is intentionally skipped to avoid duplicating both sources in the final transcript. Stream indexes are zero-based audio stream indexes, not OBS track labels.
 
-**Can I run it on NVIDIA?**
-The pinned dependencies target AMD ROCm on Linux. The code itself is device-agnostic (it uses PyTorch's `cuda` API), so replacing the ROCm index in `pyproject.toml` with a CUDA one and removing the ROCm pins should work, but it is untested.
+## What if my file has only two streams?
 
-## Changing things
+If the two audio streams are microphone then screen-reader, run:
 
-**How do I add another engine?**
-See [Adding an engine](../development/adding-an-engine.md).
+```bash
+uv run translate DIR --mic-track 0 --nvda-track 1 --force
+```
 
-**Why are some newer models missing?**
-They need a newer `transformers` or NeMo than the pinned stack. See [Considered and left out](../guide/engines.md#considered-and-left-out).
+Use `ffmpeg -i file.mkv` to inspect the stream list first.
 
-**Can I change the speaker labels?**
-Yes: `--mic-label` and `--nvda-label` on `translate` and every script.
+## Why are some engines CPU-only?
 
-**What if I record three or more speakers?**
-The pipeline is built around exactly two sources, the microphone and one other track. Supporting more would need changes to `layout.py`, `preprocess.py`, `common.py` and the fusion step.
+Parakeet runs through `onnx-asr` and ONNX Runtime to avoid NeMo or Transformers 5.x dependencies that conflict with the project's pinned ROCm PyTorch environment. The configured ONNX runtime has no ROCm execution provider, so Parakeet is CPU-only. Other PyTorch engines can use ROCm where available.
+
+## Does the LLM write or rewrite transcript text?
+
+No. By default the judge is used only when a region has no strict majority. It sees surrounding context and the alternative strings produced by the ASR engines, then scores option letters from its next-token probabilities. It cannot invent a new passage. With `--judge-all`, it may review disagreement regions even when one candidate has a strict majority.
+
+## Which LLM is the judge?
+
+The default alias `--judge granite` resolves to `ibm-granite/granite-4.0-micro`. `--judge qwen` uses `Qwen/Qwen3-1.7B`; `--judge qwen-4b` uses `Qwen/Qwen3-4B`. These are language models for adjudication, not the ASR models.
+
+## Is the comparison report an accuracy score?
+
+Only when you supply a checked reference transcript. Without a reference, the report measures disagreement between engines. An engine can agree with the others and still be wrong. Use WER/CER against ground truth to estimate accuracy on your own recordings.
+
+## Why did a re-run skip a file?
+
+Completed outputs are reused when their completion marker is non-empty and newer than the source (and, for fusion, newer than the selected engine inputs). Use `--force` to regenerate. If you changed stream indexes, labels or upstream segmentation, force the affected stage.
+
+## Can I use another model checkpoint?
+
+Many wrappers accept `--model-id`. The replacement must be compatible with the wrapper's loader and the pinned dependencies; a Hugging Face model with a similar name is not necessarily compatible. See the model-specific notes in [Speech engines](../guide/engines.md). Parakeet's ID is an `onnx-asr` model name, not a Hugging Face repository ID.
+
+## What are the final files?
+
+`<name>.final.txt` is a plain labelled transcript, and `<name>.final.srt` is the corresponding timed caption file. Intermediate model JSON, per-engine TXT/SRT, comparison reports and the fusion audit are stored in the folder named after the recording. See [Output files](../guide/outputs.md).
+
+## Does this replace whisper.cpp?
+
+No. The original `scripts/whisperCPPPipeline.sh` remains independently usable. It is not required for the six Python ASR engines and is not launched by `translate`. See [The whisper.cpp shell script](../guide/shell-script.md).
