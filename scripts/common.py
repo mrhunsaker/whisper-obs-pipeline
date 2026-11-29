@@ -284,8 +284,15 @@ def with_decode_fallback(spec_key: str, tuned, plain):
     """Retry without optional generation kwargs only for recognizable argument/config errors."""
     try:
         return tuned()
-    except (TypeError, NotImplementedError) as e:
-        notice(f"[{spec_key}] decoding options not accepted by this model ({type(e).__name__}: {e}); using defaults")
+    except TypeError as e:
+        message = str(e).lower()
+        if not any(term in message for term in ("unexpected keyword", "unexpected argument",
+                                                "invalid keyword", "bad kwarg", "takes no keyword")):
+            raise
+        notice(f"[{spec_key}] decoding options not accepted by this model (TypeError: {e}); using defaults")
+        return plain()
+    except NotImplementedError as e:
+        notice(f"[{spec_key}] decoding options not accepted by this model (NotImplementedError: {e}); using defaults")
         return plain()
     except ValueError as e:
         message = str(e).lower()
@@ -436,6 +443,8 @@ def is_device_error(exc: Exception) -> bool:
     """Return True only for failures that plausibly benefit from retrying on the CPU."""
     if isinstance(exc, MemoryError):
         return True
+    if not isinstance(exc, RuntimeError):
+        return False
     message = str(exc).lower()
     markers = (
         "out of memory", "hip error", "hip runtime", "cuda error", "cuda runtime",
