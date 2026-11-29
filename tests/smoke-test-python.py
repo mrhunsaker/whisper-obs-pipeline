@@ -300,6 +300,11 @@ with tempfile.TemporaryDirectory() as td:
 
     check(run_all.main([str(folder), "--engines", "nonsense", "--dry-run"]) == 2, "unknown engine is rejected")
     check("whispercpp" not in engines.ALL_TAGS, "run_all registry excludes the shell-based whisper.cpp engine")
+    check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
+          and "whisper" in engines.DEFAULT_TAGS,
+          "distil is registered as an optional engine to avoid overweighting correlated Whisper votes")
+    check(run_all.build_parser().get_default("engines") == "default",
+          "run_all defaults to core engines; --engines all opts into optional models")
     check(not any("--whisper-home" in action.option_strings for action in run_all.build_parser()._actions),
           "run_all has no whisper.cpp executable/model options")
 
@@ -312,7 +317,7 @@ with tempfile.TemporaryDirectory() as td:
     ALL_FLAGS = ["--language", "en", "--temperature", "0.3", "--beam-size", "4", "--prompt", "NVDA, JAWS",
                  "--max-new-tokens", "200", "--threads", "6", "--seed", "7", "--no-speech-threshold", "0.5",
                  "--logprob-threshold", "-1.0", "--compression-ratio-threshold", "2.4"]
-    for modname in ("qwen_pipeline", "granite_pipeline", "whisper_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
+    for modname in ("qwen_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
         mod = importlib.import_module(modname)
         ns = common.build_parser(mod.SPEC).parse_args([str(folder), *ALL_FLAGS])
         check(ns.temperature == 0.3 and ns.beam_size == 4 and ns.prompt == "NVDA, JAWS" and ns.threads == 6
@@ -322,6 +327,7 @@ with tempfile.TemporaryDirectory() as td:
 
     qw = importlib.import_module("qwen_pipeline")
     wh = importlib.import_module("whisper_pipeline")
+    di = importlib.import_module("distil_pipeline")
     gr = importlib.import_module("granite_pipeline")
     ky = importlib.import_module("kyutai_pipeline")
     pk = importlib.import_module("parakeet_pipeline")
@@ -375,6 +381,17 @@ with tempfile.TemporaryDirectory() as td:
     prompt_ids = wh.build_prompt_ids(PromptTokenizer(), "long terminology list")
     check(prompt_ids.shape[-1] == wh.MAX_PROMPT_TOKENS,
           "whisper: oversized vocabulary prompt is capped at 224 decoder tokens")
+    distil_prompt = wh.build_prompt_ids(PromptTokenizer(), "NVDA, JAWS, ARIA", engine_key="distil")
+    check(distil_prompt.shape[-1] == wh.MAX_PROMPT_TOKENS and "prompt" in di.SPEC.supports,
+          "distil: shares bounded Whisper initial-prompt dictionary support")
+    check(di.SPEC.default_model_id == "distil-whisper/distil-large-v3" and di.SPEC.english_only,
+          "distil: registers the English-only large-v3 checkpoint")
+    distil_args = common.build_parser(di.SPEC).parse_args([str(folder), "--language", "de"])
+    try:
+        di.infer(None, common.np.zeros(16000, dtype="float32"), "cpu", distil_args)
+        check(False, "distil: non-English language is rejected before model inference")
+    except ValueError as e:
+        check("English-only" in str(e), "distil: non-English language is rejected clearly")
 
     # GPU fallback is reserved for hardware/runtime failures, not deterministic input errors.
     check(not common.is_device_error(ValueError("decoder prompt exceeds context"))
@@ -466,8 +483,8 @@ with tempfile.TemporaryDirectory() as td:
     # run_all: defaults and passthrough
     pa = run_all.build_parser()
     d = pa.parse_args([str(folder)])
-    check(pa.prog == "translate" and d.engines == "all" and d.judge == "granite" and d.language == "en",
-          "run_all defaults: all engines, granite judge, English, prog 'translate'")
+    check(pa.prog == "translate" and d.engines == "default" and d.judge == "granite" and d.language == "en",
+          "run_all defaults: core engines, granite judge, English, prog 'translate'")
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",
           "fuse default judge is Granite 4.0 micro")
     a = pa.parse_args([str(folder), "--temperature", "0", "--beam-size", "2", "--prompt", "NVDA", "--threads", "3", "--seed", "5"])

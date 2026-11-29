@@ -1,4 +1,4 @@
-"""The engines the pipeline knows about. `tag` is the sub-folder name under <recording>/ ."""
+"""The engines the pipeline knows about. tag is the sub-folder name under each recording."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,11 +7,12 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class EngineDef:
     tag: str
-    kind: str                 # "python" (scripts/<script>)
+    kind: str
     script: str = ""
-    args: tuple = ()          # extra CLI args (the language is passed separately, default English)
+    args: tuple = ()
     note: str = ""
     supports_prompt: bool = True
+    default_enabled: bool = True
 
 
 ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
@@ -26,11 +27,13 @@ ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
               "NVIDIA Parakeet TDT 0.6B v2 (English), ONNX, CPU", False),
     EngineDef("kyutai", "python", "kyutai_pipeline.py", (),
               "Kyutai STT 2.6B (English)", False),
+    EngineDef("distil", "python", "distil_pipeline.py", (),
+              "Distil-Whisper large-v3 (English, prompt-capable, optional)", True, False),
 ]}
 
 ALL_TAGS = list(ENGINES)
+DEFAULT_TAGS = [tag for tag, definition in ENGINES.items() if definition.default_enabled]
 
-# Prior used ONLY to break ties and as a fallback: roughly the order of English accuracy on the
-# Open ASR Leaderboard. It never overrides a clear majority.
-PRIORITY = ["granite41", "qwen", "granite", "parakeet", "kyutai", "whisper"]
-
+# Prior used ONLY to break ties and as a fallback. Similar Whisper-family checkpoints are kept
+# below the more architecturally distinct engines; priority never overrides a strict majority.
+PRIORITY = ["granite41", "qwen", "granite", "parakeet", "kyutai", "whisper", "distil"]

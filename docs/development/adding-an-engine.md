@@ -1,108 +1,115 @@
 # Adding an engine
 
-An engine is one script that knows how to load a model and transcribe one chunk of audio. Everything else (splitting audio, finding speech, GPU fallback, writing the files, skipping finished work, the command line) comes from `scripts/common.py`.
+A Python engine wrapper defines how to load one checkpoint and transcribe one audio chunk. The shared runtime in `scripts/common.py` owns input handling, speech segmentation, device fallback, output serialization, skip logic and common CLI options.
 
-## 1. Check the software stack first
+## 1. Check dependency compatibility
 
-The project pins `transformers==4.57.6` and a ROCm build of PyTorch. A model is easy to add only if it loads with those. If it needs a newer `transformers`, NeMo, or its own PyTorch, adding it to this environment would break the other engines; see [Considered and left out](../guide/engines.md#considered-and-left-out). A model that runs through a separate runtime (like Parakeet through ONNX Runtime) is a good alternative.
+The current environment pins Transformers and a ROCm-enabled PyTorch stack. A new model must load within those constraints or use an independent runtime that does not replace the shared PyTorch packages. Parakeet is an example: it runs through ONNX Runtime to avoid NeMo and Transformers 5.x requirements.
 
-## 2. Write the script
+Before implementation, record the checkpoint's model ID, license, supported languages, expected sample rate, maximum input duration, precision requirements, timestamp behavior and native decoding controls. Verify the model card and test a short representative audio sample.
+
+## 2. Implement a wrapper
 
 Create `scripts/<name>_pipeline.py`:
 
 ```python
 #!/usr/bin/env python3
-"""Transcribe recordings with <Model> (what it is, licence, limits, how the shared options map)."""
+"""Describe model, checkpoint, license, languages, limits and option mapping."""
 import common
-from common import SR, ModelSpec, run
+from common import ModelSpec, run
 
-# Shared options this engine really applies (see common.SHARED_OPTIONS).
 SUPPORTS = frozenset({"temperature", "threads", "seed"})
 
-
-def extra(p):                       # only options unique to this engine
-    p.add_argument("--my-option", default=None, help="...")
-
+def extra(parser):
+    parser.add_argument("--my-option", default=None, help="Model-specific setting")
 
 def load(model_id, device, args):
-    """Return whatever infer() needs. device is "cuda" (the ROCm GPU) or "cpu"."""
-    import torch                    # heavy imports inside functions
-    from transformers import AutoModel, AutoProcessor
-    dtype = torch.bfloat16 if device == "cuda" else torch.float32
+    # Import heavyweight libraries inside functions so --help and docs can run
+    # without loading torch, downloading weights or requiring a GPU.
     ...
-    return model, processor
+    return model_or_bundle
 
-
-def infer(bundle, wav, device, args):
-    """wav: float32 mono 16 kHz numpy array, one speech chunk.
-    Return (text, info). info may be None or contain
-      "language": "en"                         a detected language
-      "segments": [(start_s, end_s, text)]     your own timestamps, relative to the chunk
-    """
-    kw = common.gen_kwargs(args)    # --temperature / --beam-size as Hugging Face generate() kwargs
+def infer(model, wav, device, args):
+    # wav is a float32 NumPy array: mono, 16 kHz, one speech chunk.
+    # Return (recognized_text, optional_info).
+    # info may include language and segments [(start_s, end_s, text)].
     ...
     return text, None
 
-
-SPEC = ModelSpec(key="myengine", default_model_id="org/model", default_chunk_s=30.0,
-                 load=load, infer=infer, extra_args=extra, supports=SUPPORTS)
+SPEC = ModelSpec(
+    key="myengine",
+    default_model_id="organization/checkpoint",
+    default_chunk_s=30.0,
+    load=load,
+    infer=infer,
+    extra_args=extra,
+    supports=SUPPORTS,
+)
 
 if __name__ == "__main__":
     run(SPEC)
 ```
 
-`ModelSpec` fields:
+The exact loader/inference code depends on the model. Preserve these contracts:
 
-| Field | Meaning |
-|---|---|
-| `key` | Default output folder name (`<name>/<key>/`) |
-| `default_model_id` | Model identifier |
-| `default_chunk_s` | The model's hard limit per call. Chunks are cut to at most this length |
-| `load`, `infer` | As above |
-| `extra_args` | Adds engine-specific options to the parser |
-| `gpu` | `False` for engines that never use PyTorch (always run on the CPU) |
-| `supports` | The shared options the engine applies. Others the user sets are reported once and ignored |
-| `english_only` | Accept `--language en` silently, warn for anything else |
+- `load(model_id, device, args)` returns the object consumed by `infer`.
+- `device` is `"cuda"` for PyTorch's GPU API (which can be ROCm on AMD) or `"cpu"`.
+- `infer(model, wav, device, args)` receives one float32 mono 16 kHz chunk.
+- Return `(text, info)`. `info` may be `None`, or a dictionary with a detected `language` and/or `segments`. Segment times are seconds relative to the chunk start.
+- Set `gpu=False` in `ModelSpec` for a runtime that is intentionally CPU-only, as with the current ONNX Parakeet wrapper.
+- Set `english_only=True` only when the configured checkpoint truly cannot process other languages.
 
-Rules to follow:
+## 3. Declare option support honestly
 
-- **Use the shared options.** Map `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--language` and the thresholds to your model's native names, and list what you apply in `supports`. Use `common.gen_kwargs(args)` for Hugging Face `generate()` and `common.with_decode_fallback(...)` so a model that rejects an option falls back to defaults with a notice.
-- **Do not catch GPU errors.** Let `RuntimeError` (HIP errors, out of memory) propagate: `common.Engine` handles them by falling back to the CPU.
-- **Return plain text.** Casing and punctuation are fine; comparison ignores them.
-- **Document the mapping** in the script's docstring, in the same style as the others.
+The shared options are declared in `common.SHARED_OPTIONS`. Put an option in `SUPPORTS` only if the wrapper applies it to inference. Do not claim support merely because the parser accepts the flag.
 
-## 3. Register it
+For Hugging Face generation models, `common.gen_kwargs(args)` maps temperature and beam size to generation keyword arguments. `common.with_decode_fallback()` can retry with default generation settings when a model rejects optional generation kwargs. Do not catch arbitrary model errors or suppress shape/input errors.
 
-In `scripts/engines.py`:
+Vocabulary prompting is optional. If a model has no prompt/context facility, leave `prompt` out of `SUPPORTS`; the shared runtime then reports that the setting is ignored and skips dictionary loading for that engine.
+
+## 4. Register the engine
+
+Add an `EngineDef` in `scripts/engines.py`:
 
 ```python
-EngineDef("myengine", "python", "myengine_pipeline.py", (), "Short description"),
+EngineDef("myengine", "python", "myengine_pipeline.py", (), "Short model description"),
 ```
 
-Add the tag to `PRIORITY` at the position that reflects its expected accuracy. The prior is used only for tie-breaks and fallbacks, never to overrule a majority. A tag can also share a script with another engine by passing different arguments, as `granite41` does:
+The tag becomes the output directory name. Add the engine to `PRIORITY` only after you have a defensible reason for its position. This ranking is used only for vote ties and low-confidence fallbacks; it must never override a strict majority.
 
-```python
-EngineDef("granite41", "python", "granite_pipeline.py",
-          ("--model-id", "ibm-granite/granite-speech-4.1-2b"), "IBM Granite Speech 4.1 2B"),
-```
+A single wrapper may serve multiple tags with different fixed arguments, as `granite` and `granite41` do.
 
-## 4. Test it
+## 5. Test
 
-Add the new script to the loop in `tests/smoke-test-python.py` that checks every engine accepts every shared option, then run the suite. Then run the engine once on a short real recording:
+The Python smoke test uses stubs and does not download model weights. Add the new tag to the test's engine coverage and verify that:
+
+- `--help` works without importing model libraries;
+- the wrapper accepts the common options;
+- the output JSON follows the documented schema;
+- output paths and labels are correct;
+- skip and `--force` behavior work;
+- comparison and fusion can consume the output.
+
+Run the test suite:
 
 ```bash
-uv run scripts/myengine_pipeline.py ~/Videos/recordings --engines myengine
-uv run translate ~/Videos/recordings --engines myengine,qwen,granite
+uv run python tests/smoke-test-python.py
+bash tests/smoke-test.sh
 ```
 
-Check the log for the device it used and for any "ignored" notices.
+Then run the new wrapper on a short real recording and inspect the transcript, timestamps, device, memory use and failure behavior. Stub tests cannot validate model loading or real inference.
 
-## 5. Document it
+## 6. Update documentation and generated references
 
-- Add the engine to the table and detail section in `docs/guide/engines.md`, including its row in the native-terms table.
-- Add a line to `CHANGELOG.md`.
-- The command-line reference and the option-support matrix regenerate themselves at build time.
+Update all of the following together:
 
-## Engines from a separate environment
+- [Speech engines](../guide/engines.md): checkpoint, license, languages, runtime, device support, chunk limits, timestamp quality and limitations.
+- [Codebase tour](../guide/codebase.md): wrapper and registry responsibilities.
+- `scripts/engines.py`: registry and priority.
+- `CHANGELOG.md`: user-visible change.
+- The engine's docstring and `--help` output.
+- The CLI reference is generated from argparse and each wrapper's `supports` declaration during the MkDocs build; do not edit the generated page by hand.
 
-If a model cannot share this environment, run it elsewhere and drop its results into the standard layout yourself: write `<name>/<tag>/<name>.mic.json` and `<name>.nvda.json` in the [engine JSON format](../reference/formats.md#engine-json-namemicjson-namenvdajson), with segment times in milliseconds. `compare_models.py` accepts any folder name with `--engines`, and the fusion step reads every engine folder listed in `--engines` (pass your tag there), so a custom folder takes part in both.
+## Engines that need a separate environment
+
+If the model cannot coexist with the pinned dependencies, run it in an independent environment and write its results into the standard per-recording layout. The JSON must include `transcription` entries with `text` and millisecond `offsets.from/to`. Then `compare_models.py` can read the custom engine folder, and `fuse_transcripts.py` can include it when its tag is listed in `--engines`. See [Engine JSON format](../reference/formats.md#engine-json-namemicjson-namenvdajson).

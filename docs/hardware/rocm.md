@@ -8,7 +8,7 @@ This project was built for an AMD GPU: a Framework Laptop with an additional dis
 |---|---|---|
 | `whisper`, `qwen`, `granite`, `granite41`, `kyutai` | Yes | PyTorch ROCm build |
 | The fusion model (Qwen3 / Granite) | Yes | PyTorch ROCm build |
-| `whispercpp` | Depends on your whisper.cpp build | Build with HIP, or Vulkan, for the GPU ([Building whisper.cpp](../getting-started/whisper-cpp.md#3-build)) |
+| Standalone whisper.cpp Bash workflow | Depends on your whisper.cpp build | Build with HIP, CUDA or Vulkan for GPU inference ([Building whisper.cpp](../getting-started/whisper-cpp.md#3-build)) |
 | `parakeet` | No | ONNX Runtime on the CPU; no ROCm execution provider is installed |
 
 PyTorch exposes ROCm GPUs through its `cuda` API, so the logs say `cuda` even on an AMD card. The log line `GPU: <name> (ROCm/HIP <version>)` confirms that a ROCm build found your GPU.
@@ -135,4 +135,4 @@ watch -n 1 rocm-smi
 uv run translate DIR --device cpu
 ```
 
-forces the CPU for every PyTorch engine and the fusion model, and runs whisper.cpp with `--no-gpu`.
+forces the CPU for every PyTorch ASR engine and the fusion model. The separate Bash workflow has its own `--no-gpu` option.
