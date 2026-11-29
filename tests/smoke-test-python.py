@@ -304,6 +304,11 @@ with tempfile.TemporaryDirectory() as td:
           "legacy Qwen wrapper is preserved but not registered as a runnable engine")
     check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "vibevoice", "nemotron", "canary")),
           "new Transformers 5.x engines are part of the default engine set")
+    check(not engines.ENGINES["funasr"].supports_prompt
+          and engines.ENGINES["vibevoice"].supports_prompt
+          and not engines.ENGINES["nemotron"].supports_prompt
+          and not engines.ENGINES["canary"].supports_prompt,
+          "dictionary forwarding follows each model's native prompt support")
     check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
           and "whisper" in engines.DEFAULT_TAGS,
           "distil is registered as an optional engine to avoid overweighting correlated Whisper votes")

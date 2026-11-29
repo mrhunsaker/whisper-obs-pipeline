@@ -115,7 +115,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper (the same Whisper initial-prompt path), Fun-ASR (context and keywords), VibeVoice (context) and Granite Speech (a keyword list). Parakeet, Kyutai, Nemotron and Canary have no vocabulary input and skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper (the same Whisper initial-prompt path), VibeVoice (context) and Granite Speech (a keyword list). Parakeet, Kyutai, Nemotron and Canary have no vocabulary input and skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 

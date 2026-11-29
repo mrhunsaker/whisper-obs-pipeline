@@ -17,8 +17,8 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt vocabulary hint for engines that support one (whisper, distil, funasr,
-          vibevoice, granite). Parakeet, Kyutai, Nemotron and Canary skip it. Override with
+          --prompt vocabulary hint for engines that support one (whisper, distil, vibevoice,
+          granite). Parakeet, Kyutai, Nemotron and Canary skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """
 from __future__ import annotations

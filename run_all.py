@@ -25,7 +25,7 @@ WOP_TARGET_S, WOP_JOBS, WOP_MIN_CONF, ... Flags given on the command line
 still win. Command-line flags always override .env.
 
 Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
---prompt vocabulary hint for engines that support one (whisper, distil, funasr, vibevoice, granite). Parakeet,
+--prompt vocabulary hint for engines that support one (whisper, distil, vibevoice, granite). Fun-ASR, Parakeet,
 Kyutai, Nemotron and Canary are never passed vocabulary hints.
 Override with --prompt; point elsewhere with --dictionary.
 

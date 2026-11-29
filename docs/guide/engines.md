@@ -68,7 +68,7 @@ The project minimum is set to `transformers>=5.24.1`, the lowest stable line cov
 - **Code:** `scripts/funasr_pipeline.py`.
 - **Runtime:** Native Transformers `AutoProcessor` and `AutoModelForSpeechSeq2Seq`; no FunASR toolkit or remote Python code is used.
 - **Transformers:** Requires 5.17.0 or later. The wrapper pins the official HF model revision used in the upstream quickstart.
-- **Vocabulary:** The processor accepts a contextual `prompt` and a `keywords` list. The shared comma-separated dictionary is supplied to both.
+- **Vocabulary:** The native Transformers processor does not expose a keyword/hotword or contextual-prompt argument, so this wrapper does not receive the shared dictionary. The separate FunASR toolkit path has hotword support but requires a different runtime and remote code, so it is not used here.
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
 
@@ -162,7 +162,7 @@ The common CLI provides a consistent interface, but each wrapper applies only op
 | `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Source language | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
 | `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Context + keywords | Context | No | No | Keyword list | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | No | Context | No | No | Keyword list | No | No |
 | `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
 | `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
 | `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |

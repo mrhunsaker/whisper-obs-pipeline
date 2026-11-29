@@ -26,7 +26,7 @@ ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
               "NVIDIA Parakeet TDT 0.6B v2 (English), ONNX, CPU", False),
     EngineDef("kyutai", "python", "kyutai_pipeline.py", (),
               "Kyutai STT 2.6B (English)", False),
-    EngineDef("funasr", "python", "funasr_pipeline.py", (), "Fun-ASR-Nano 0.8B (multilingual, keyword-capable)"),
+    EngineDef("funasr", "python", "funasr_pipeline.py", (), "Fun-ASR-Nano 0.8B (multilingual)", False),
     EngineDef("vibevoice", "python", "vibevoice_pipeline.py", (), "Microsoft VibeVoice-ASR (multilingual, prompt-capable)"),
     EngineDef("nemotron", "python", "nemotron_pipeline.py", (), "NVIDIA Nemotron 3.5 ASR 0.6B (40 locales)", False),
     EngineDef("canary", "python", "canary_pipeline.py", (), "NVIDIA Canary-1B-v2 (25 European languages)", False),
