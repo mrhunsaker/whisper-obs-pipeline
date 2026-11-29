@@ -9,7 +9,7 @@
 For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
 
   1. preprocess   split the audio tracks into <name>/audio/mic.wav + nvda.wav (16 kHz mono) and
-                  remux .mkv -> .mp4 for playback. Same steps as whisperCPPPipeline.sh. OBS
+                  remux .mkv -> .mp4 for playback. OBS
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ : whisper, qwen, granite, granite41,
