@@ -181,8 +181,24 @@ def python_engine_cmd(defn, a) -> list[str]:
     return cmd
 
 
+def format_command(cmd: list[str]) -> str:
+    """Keep long vocabulary dictionaries from overwhelming the terminal log."""
+    shown = []
+    i = 0
+    while i < len(cmd):
+        value = cmd[i]
+        if value == "--prompt" and i + 1 < len(cmd):
+            prompt = cmd[i + 1]
+            shown.extend((value, f"<dictionary omitted: {len(prompt)} characters>"))
+            i += 2
+            continue
+        shown.append(value)
+        i += 1
+    return " ".join(f'"{c}"' if " " in c else c for c in shown)
+
+
 def run_cmd(cmd: list[str], dry: bool) -> int:
-    log("$ " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
+    log("$ " + format_command(cmd))
     if dry:
         return 0
     return subprocess.run(cmd).returncode
@@ -198,9 +214,12 @@ def step_preprocess(a, files) -> list[str]:
 def step_transcribe(a, files, tags, health=None) -> list[str]:
     log(f"== 2/4 transcribe: {', '.join(tags)}")
     failed = []
-    for tag in tags:
+    for index, tag in enumerate(tags, 1):
         defn = engine_registry.ENGINES[tag]
-        log(f"-- {tag}: {defn.note}")
+        width = 88
+        log("=" * width)
+        log(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}")
+        log("=" * width)
         t0 = time.time()
         exit_code = 1
         try:
@@ -209,15 +228,18 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         except Exception as e:  # noqa: BLE001
             log(f"{tag}: FAILED: {e}")
             ok = False
+        elapsed = int(time.time() - t0)
         if health is not None:
             health[tag] = {"exit_code": exit_code, "dry_run": a.dry_run}
         if not ok:
             failed.append(tag)
-            log(f"-- {tag}: FAILED (continuing with the other engines)")
+            log(f"ENGINE RESULT | {tag} | FAILED | {elapsed}s | continuing with remaining engines")
             if a.stop_on_error:
+                log("-" * width)
                 break
         else:
-            log(f"-- {tag}: done in {int(time.time() - t0)}s")
+            log(f"ENGINE RESULT | {tag} | OK | {elapsed}s")
+        log("-" * width)
     return failed
 
 

@@ -48,7 +48,11 @@ def prepare_inputs(processor, audio, model):
     """Pass audio through the processor's named audio input and move its batch to the model."""
     inputs = processor(audio=audio)
     # BatchFeature.to() may return a new object; always keep its return value.
-    inputs = inputs.to(model.device, dtype=model.dtype)
+    # Keep the codec input in the processor's native float32 dtype. Kyutai's Mimi
+    # codec convolution stack retains float32 bias parameters even when the text model
+    # is loaded in bfloat16; casting the whole BatchFeature to model.dtype causes
+    # "Input type (BFloat16) and bias type (float) should be the same".
+    inputs = inputs.to(model.device)
     missing = {"input_values"} - set(inputs.keys())
     if missing:
         raise RuntimeError(
