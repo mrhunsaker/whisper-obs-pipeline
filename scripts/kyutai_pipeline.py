@@ -7,13 +7,8 @@ Note:     it is a streaming model with a 2.5 s output delay; here it is run offl
           with silence appended so the last words are flushed. It wants 24 kHz audio, so each
           chunk is resampled from 16 kHz.
 
-DIAGNOSTIC VERSION (2026-11): the pipeline was dying with
-    AttributeError: 'NoneType' object has no attribute 'shape'
-on both GPU and CPU, and Engine.transcribe's catch in common.py hid the traceback.
-This version prints the full traceback (with the offending kyutai/transformers line) before
-re-raising, so the next run pinpoints the exact frame. It also assigns the result of
-BatchFeature.to() explicitly (it returns a new object in some versions) and validates the
-processor output keys before generate(), turning a bare None-shape crash into a clear message.
+The processor must receive audio by keyword: its first positional parameter is images.
+The processor output is moved to the model device and validated before generation.
 
 How the shared options map onto Kyutai STT:
     --temperature    `do_sample` + `temperature` passed to generate()
