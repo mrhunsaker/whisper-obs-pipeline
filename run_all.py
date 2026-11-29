@@ -58,6 +58,19 @@ import preprocess  # noqa: E402
 STEPS = ("preprocess", "transcribe", "compare", "fuse")
 
 
+ANSI_YELLOW = "\\033[33m"
+ANSI_GREEN = "\\033[32m"
+ANSI_RED = "\\033[31m"
+ANSI_RESET = "\\033[0m"
+
+
+def colorize(value: str, color: str, *, enabled: bool | None = None) -> str:
+    """Apply terminal color when stdout is interactive (or explicitly requested)."""
+    if enabled is None:
+        enabled = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    return f"{color}{value}{ANSI_RESET}" if enabled else value
+
+
 def log(*a) -> None:
     print("[run_all]", *a, flush=True)
 
@@ -217,6 +230,10 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
     for index, tag in enumerate(tags, 1):
         defn = engine_registry.ENGINES[tag]
         width = 88
+        use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+        if use_color:
+            sys.stdout.write(ANSI_YELLOW)
+            sys.stdout.flush()
         log("=" * width)
         log(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}")
         log("=" * width)
@@ -234,12 +251,14 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         if not ok:
             failed.append(tag)
             log(f"ENGINE RESULT | {tag} | FAILED | {elapsed}s | continuing with remaining engines")
-            if a.stop_on_error:
-                log("-" * width)
-                break
         else:
             log(f"ENGINE RESULT | {tag} | OK | {elapsed}s")
         log("-" * width)
+        if use_color:
+            sys.stdout.write(ANSI_RESET)
+            sys.stdout.flush()
+        if not ok and a.stop_on_error:
+            break
     return failed
 
 
@@ -350,8 +369,14 @@ def main(argv=None) -> int:
 
     summary(files, tags, engine_health)
     t = int(time.time() - t0)
-    log(f"finished in {t // 60}m{t % 60:02d}s" + (f" with problems: {', '.join(failures)}" if failures else ""))
-    return 1 if failures else 0
+    if failures:
+        detail = f" | problems: {', '.join(failures)}"
+        statement = f"FAILURE | finished in {t // 60}m{t % 60:02d}s{detail}"
+        print(colorize(statement, ANSI_RED), flush=True)
+        return 1
+    statement = f"SUCCESS | finished in {t // 60}m{t % 60:02d}s"
+    print(colorize(statement, ANSI_GREEN), flush=True)
+    return 0
 
 
 if __name__ == "__main__":
