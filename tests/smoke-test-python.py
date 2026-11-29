@@ -261,8 +261,16 @@ with tempfile.TemporaryDirectory() as td:
     engines.ENGINES.update(stubs)
     tags = ",".join(stubs)
 
-    rc = run_all.main([str(folder), "--engines", tags, "--no-llm", "--device", "cpu", "--target-s", "8"])
+    run_all_messages = []
+    real_run_all_log = run_all.log
+    run_all.log = lambda *parts: run_all_messages.append(" ".join(map(str, parts)))
+    try:
+        rc = run_all.main([str(folder), "--engines", tags, "--no-llm", "--device", "cpu", "--target-s", "8"])
+    finally:
+        run_all.log = real_run_all_log
     check(rc == 0, "run_all: full pipeline exit code 0")
+    check(any("stub_a: OK (1/1 recordings)" in line for line in run_all_messages),
+          "run_all: summary reports per-engine health and output coverage")
     for t in stubs:
         check(layout.engine_merged(mkv, t, "txt").is_file(), f"run_all produced <name>/{t}/")
     final = layout.final_txt(mkv).read_text()
@@ -369,6 +377,19 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:
         check(engine.device == "cuda" and not engine.fell_back,
               "configuration errors propagate without retrying on CPU")
+
+    class InvalidLoadSpec:
+        load = staticmethod(lambda model_id, device, args: (_ for _ in ()).throw(
+            ValueError("invalid model configuration")))
+    loader = common.Engine.__new__(common.Engine)
+    loader.spec, loader.args, loader.model = InvalidLoadSpec(), None, None
+    loader.model_id, loader.device, loader.fallback_ok = "bad/model", "cuda", True
+    try:
+        loader._load()
+        check(False, "configuration errors during model load must not trigger CPU fallback")
+    except ValueError:
+        check(loader.device == "cuda", "configuration errors during model load propagate without CPU retry")
+
     plain_calls = []
     try:
         common.with_decode_fallback(
