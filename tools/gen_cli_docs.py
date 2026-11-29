@@ -100,7 +100,6 @@ def build() -> str:
     common_dests = {a.dest for a in base._actions}  # noqa: SLF001
     md += [usage(base, "uv run scripts/<engine>_pipeline.py"), table(base, skip={"chunk_s", "model_id"})]
 
-    engines_mod = importlib.import_module("engines")
     sup_rows = ["| Option | whisper.cpp | " + " | ".join(m for m, _ in [(s.rsplit("_pipeline", 1)[0], 0) for s, _ in ENGINE_SCRIPTS]) + " |",
                 "|---|---|" + "---|" * len(ENGINE_SCRIPTS)]
     specs = [importlib.import_module(m).SPEC for m, _ in ENGINE_SCRIPTS]
