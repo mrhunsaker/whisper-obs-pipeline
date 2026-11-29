@@ -7,7 +7,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class EngineDef:
     tag: str
-    kind: str                 # "whispercpp" (external binary) or "python" (scripts/<script>)
+    kind: str                 # "python" (scripts/<script>)
     script: str = ""
     args: tuple = ()          # extra CLI args (the language is passed separately, default English)
     note: str = ""
