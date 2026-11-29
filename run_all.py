@@ -58,10 +58,10 @@ import preprocess  # noqa: E402
 STEPS = ("preprocess", "transcribe", "compare", "fuse")
 
 
-ANSI_YELLOW = "\\033[33m"
-ANSI_GREEN = "\\033[32m"
-ANSI_RED = "\\033[31m"
-ANSI_RESET = "\\033[0m"
+ANSI_YELLOW = "\033[33m"
+ANSI_GREEN = "\033[32m"
+ANSI_RED = "\033[31m"
+ANSI_RESET = "\033[0m"
 
 
 def colorize(value: str, color: str, *, enabled: bool | None = None) -> str:
