@@ -63,9 +63,9 @@ uv run translate ~/Videos/recordings --dry-run
 - **Compares the engines**, against each other or against a reference transcript you provide (WER and CER).
 - **Fuses the results into one final transcript.** The engines vote word by word. A strict majority wins. Only genuine ties go to a small language model, which can only choose among the readings the engines produced and never writes text of its own.
 - **Records every decision** in an audit file, so you can see exactly why a word is in the final transcript.
-- **Runs on an AMD GPU** through ROCm builds of PyTorch, and **falls back to the CPU** on a load failure, a HIP error or repeated out-of-memory.
+- **Runs on an AMD GPU** through ROCm builds of PyTorch, and **falls back to the CPU** on recognized GPU/runtime failures such as HIP errors or out-of-memory (not deterministic input/configuration errors).
 - **Skips finished work**, so re-running after a failure, or after adding an engine, only does what is missing.
-- **Works with one command line.** Every engine accepts the same decoding options (`--temperature`, `--beam-size`, `--prompt`, `--threads`, ...) and applies them in its own terms.
+- **Works with one command line.** Shared decoding options are forwarded only to engines that support them; vocabulary prompts go only to Whisper, Qwen and Granite.
 
 ## How it works
 
@@ -80,7 +80,7 @@ Each recording moves through four steps, and each step writes files that the nex
 flowchart LR
     R[Recording .mkv] --> P[1 Preprocess]
     P --> W[mic.wav and nvda.wav]
-    W --> E[2 Seven engines, one at a time]
+    W --> E[2 Six Python engines, one at a time]
     E --> C[3 Compare]
     E --> F[4 Fuse]
     C --> CR[compare.md]
