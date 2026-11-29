@@ -275,6 +275,10 @@ with tempfile.TemporaryDirectory() as td:
           and any("ENGINE RESULT | stub_a | OK" in line for line in run_all_messages)
           and any(line == "=" * 88 for line in run_all_messages),
           "run_all: transcription engines have clear start/end separators and result lines")
+    check(run_all.colorize("ENGINE", run_all.ANSI_YELLOW, enabled=True).startswith(run_all.ANSI_YELLOW)
+          and run_all.colorize("SUCCESS", run_all.ANSI_GREEN, enabled=True).startswith(run_all.ANSI_GREEN)
+          and run_all.colorize("FAILURE", run_all.ANSI_RED, enabled=True).startswith(run_all.ANSI_RED),
+          "run_all: engine blocks and final success/failure statements have distinct terminal colors")
     compact = run_all.format_command(["python", "engine.py", "--prompt", "a very long vocabulary list"])
     check("--prompt <dictionary omitted: 27 characters>" in compact and "a very long vocabulary list" not in compact,
           "run_all: command logging redacts long dictionary prompt text")
