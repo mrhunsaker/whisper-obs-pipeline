@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -280,29 +279,12 @@ with tempfile.TemporaryDirectory() as td:
     rc = run_all.main([str(folder), "--engines", "stub_d", "--dry-run", "--steps", "transcribe"])
     check(rc == 0 and not (folder / stem / "stub_d").exists(), "run_all --dry-run runs nothing")
 
-    # whisper.cpp stage through a fake whisper-cli
-    home = tmp / "whisper.cpp"
-    (home / "build" / "bin").mkdir(parents=True)
-    (home / "models").mkdir()
-    (home / "models" / "ggml-large-v3.bin").write_bytes(b"x")
-    cli = home / "build" / "bin" / "whisper-cli"
-    cli.write_text('''#!/usr/bin/env python3
-import json, sys
-a = sys.argv[1:]
-if "--help" in a:
-    print("--device N  --carry-initial-prompt"); sys.exit(0)
-prefix = a[a.index("--output-file") + 1]
-json.dump({"transcription": [{"offsets": {"from": 0, "to": 1500}, "text": " hello from whisper cpp"},
-                             {"offsets": {"from": 1500, "to": 3000}, "text": " [BLANK_AUDIO]"}]},
-          open(prefix + ".json", "w"))
-''')
-    cli.chmod(cli.stat().st_mode | stat.S_IEXEC)
-    rc = run_all.main([str(folder), "--engines", "whispercpp", "--steps", "transcribe", "--whisper-home", str(home)])
-    wc = layout.engine_dir(mkv, "whispercpp")
-    merged = (wc / f"{stem}.merged.txt").read_text() if (wc / f"{stem}.merged.txt").is_file() else ""
-    check(rc == 0 and (wc / f"{stem}.mic.json").is_file() and "hello from whisper cpp" in merged
-          and "BLANK" not in merged, "whisper.cpp stage writes <name>/whispercpp/ and merges")
     check(run_all.main([str(folder), "--engines", "nonsense", "--dry-run"]) == 2, "unknown engine is rejected")
+    check("whispercpp" not in engines.ALL_TAGS, "run_all registry excludes the shell-based whisper.cpp engine")
+    check(not any("--whisper-home" in action.option_strings for action in run_all.build_parser()._actions),
+          "run_all has no whisper.cpp executable/model options")
+
+
 
     # ---- unified decoding options -------------------------------------------------------------
     import importlib
@@ -324,6 +306,79 @@ json.dump({"transcription": [{"offsets": {"from": 0, "to": 1500}, "text": " hell
     gr = importlib.import_module("granite_pipeline")
     ky = importlib.import_module("kyutai_pipeline")
     pk = importlib.import_module("parakeet_pipeline")
+
+    # Kyutai processor regression: audio must bind to the named audio parameter, and the
+    # BatchFeature returned by .to() must be the one passed to generate().
+    class Batch:
+        def __init__(self, keys):
+            self._keys = keys
+            self.moved = False
+
+        def to(self, device, dtype=None):
+            moved = Batch(self._keys)
+            moved.moved = True
+            return moved
+
+        def keys(self):
+            return self._keys
+
+    class Processor:
+        def __init__(self):
+            self.kwargs = None
+
+        def __call__(self, **kwargs):
+            self.kwargs = kwargs
+            return Batch({"input_values"})
+
+    class Model:
+        device = "cpu"
+        dtype = "float32"
+
+    processor = Processor()
+    prepared = ky.prepare_inputs(processor, [0.1, 0.2], Model())
+    check(processor.kwargs == {"audio": [0.1, 0.2]} and prepared.moved,
+          "kyutai: audio is passed by keyword and moved BatchFeature is retained")
+    try:
+        ky.prepare_inputs(lambda **kwargs: Batch({"attention_mask"}), [0.1], Model())
+        check(False, "kyutai: missing input_values is rejected before generate")
+    except RuntimeError as e:
+        check("input_values" in str(e), "kyutai: missing processor input is diagnosed")
+
+    # Whisper prompt regression: the long vocabulary dictionary is clipped before inference.
+    class PromptTokenizer:
+        def get_prompt_ids(self, prompt, return_tensors):
+            return common.np.arange(400)[None, :]
+
+    prompt_ids = wh.build_prompt_ids(PromptTokenizer(), "long terminology list")
+    check(prompt_ids.shape[-1] == wh.MAX_PROMPT_TOKENS,
+          "whisper: oversized vocabulary prompt is capped at 224 decoder tokens")
+
+    # GPU fallback is reserved for hardware/runtime failures, not deterministic input errors.
+    check(not common.is_device_error(ValueError("decoder prompt exceeds context"))
+          and common.is_device_error(RuntimeError("HIP error: invalid device function")),
+          "device-error classifier separates configuration failures from ROCm failures")
+    class InvalidInputSpec:
+        infer = staticmethod(lambda model, wav, device, args: (_ for _ in ()).throw(
+            ValueError("invalid input shape")))
+    engine = common.Engine.__new__(common.Engine)
+    engine.spec, engine.model, engine.device = InvalidInputSpec(), object(), "cuda"
+    engine.args, engine.fallback_ok, engine.fell_back = None, True, False
+    try:
+        engine.transcribe(common.np.zeros(100, dtype="float32"))
+        check(False, "configuration errors must not trigger CPU fallback")
+    except ValueError:
+        check(engine.device == "cuda" and not engine.fell_back,
+              "configuration errors propagate without retrying on CPU")
+    plain_calls = []
+    try:
+        common.with_decode_fallback(
+            "whisper",
+            lambda: (_ for _ in ()).throw(ValueError(
+                "decoder_input_ids exceeds max_target_positions")),
+            lambda: plain_calls.append(True))
+        check(False, "Whisper prompt overflow must not retry with unchanged prompt")
+    except ValueError:
+        check(not plain_calls, "Whisper prompt overflow propagates instead of retrying unchanged context")
 
     def ns_for(mod, *flags):
         return common.build_parser(mod.SPEC).parse_args([str(folder), *flags])
@@ -382,7 +437,10 @@ json.dump({"transcription": [{"offsets": {"from": 0, "to": 1500}, "text": " hell
     cmd = run_all.python_engine_cmd(engines.ENGINES["qwen"], a)
     for flag, val in (("--temperature", "0.0"), ("--beam-size", "2"), ("--prompt", "NVDA"), ("--threads", "3"),
                       ("--seed", "5"), ("--language", "en")):
-        check(flag in cmd and cmd[cmd.index(flag) + 1] == val, f"run_all passes {flag} {val} to every engine")
+        check(flag in cmd and cmd[cmd.index(flag) + 1] == val, f"run_all passes {flag} {val} to prompt-capable engines")
+    for tag in ("parakeet", "kyutai"):
+        cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
+        check("--prompt" not in cmd, f"run_all does not pass dictionary/prompt input to {tag}")
 
     # whisper.cpp mapping
     import whispercpp_runner as wcr
