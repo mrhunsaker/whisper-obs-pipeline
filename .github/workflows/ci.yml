@@ -30,3 +30,26 @@ jobs:
 
       - name: Smoke test
         run: bash tests/smoke-test.sh
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies (no torch, no models, no GPU)
+        run: pip install numpy soundfile rapidfuzz
+
+      - name: Byte-compile
+        run: python -m compileall -q scripts run_all.py tests tools
+
+      - name: Python pipeline smoke test
+        run: python tests/smoke-test-python.py

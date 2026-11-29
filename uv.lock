@@ -1441,7 +1441,7 @@ wheels = [
 [[package]]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "accelerate", marker = "sys_platform == 'linux'" },
     { name = "gs", marker = "sys_platform == 'linux'" },

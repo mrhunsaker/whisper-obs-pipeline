@@ -1,0 +1,8 @@
+# Everything needed to build the documentation site (mkdocs build --strict).
+# numpy and rapidfuzz are imported by scripts/ so the CLI reference can be generated from the
+# real argparse definitions; torch and the speech models are NOT needed.
+mkdocs>=1.6,<2
+mkdocs-material>=9.6,<10
+mkdocs-gen-files>=0.5
+numpy>=2.0
+rapidfuzz>=3.9

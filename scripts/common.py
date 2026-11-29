@@ -1,21 +1,21 @@
-"""Shared plumbing for the model scripts (qwen / granite / whisper / parakeet).
+"""Shared plumbing for the model scripts (qwen / granite / whisper / parakeet / kyutai).
 
-Input   : OBS multitrack recordings (.mkv). Audio stream 0 is the playback MIX and is
-          never decoded or transcribed. Stream 1 = mic, stream 2 = screen reader by
-          default (same numbering as whisperCPPPipeline.sh --mic-track/--nvda-track).
-Output  : written NEXT TO each recording, in the same shapes whisperCPPPipeline.sh
-          --split-speakers produces, with the model key in the name so runs never
-          overwrite each other or whisper.cpp's own files:
+Input   : OBS multitrack recordings. Audio stream 0 is the playback MIX and is never decoded
+          or transcribed; stream 1 = mic, stream 2 = screen reader by default (the numbering of
+          whisperCPPPipeline.sh --mic-track/--nvda-track). The tracks are split once into
+          <name>/audio/mic.wav and nvda.wav (scripts/preprocess.py) and every engine reuses them,
+          so all engines hear identical samples.
+Output  : <dir>/<name>/<tag>/ - one sub folder per engine, in whisper.cpp's split-mode shapes:
 
-              <name>.<key>.mic.json     whisper.cpp "--output-json" layout
-              <name>.<key>.nvda.json
-              <name>.<key>.merged.srt   [LABEL] text, ordered by time
-              <name>.<key>.merged.txt   (written last; also the "already done" marker)
+              <name>.mic.json    whisper.cpp "--output-json" layout (+ a "pipeline" block)
+              <name>.nvda.json
+              <name>.merged.srt  [LABEL] text, ordered by time
+              <name>.merged.txt  (written last; also the "already done" marker)
 
-Speed   : only speech regions are sent to the model (energy-based VAD), so silence is
-          never transcribed (no hallucinated text, no wasted GPU time).
-Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error
-          or repeated out-of-memory it drops to CPU and carries on.
+Speed   : only speech regions are sent to the model (energy-based VAD), so silence is never
+          transcribed (no hallucinated text, no wasted GPU time).
+Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
+          out-of-memory it drops to CPU and carries on.
 """
 from __future__ import annotations
 
@@ -34,6 +34,9 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import numpy as np
+
+import layout
+import preprocess
 
 SR = 16000  # every model here wants 16 kHz mono
 ANNOTATION = re.compile(r"^\s*[\[\(].*[\]\)]\s*$")  # "[BLANK_AUDIO]", "(music)", ...
@@ -59,6 +62,10 @@ class ModelSpec:
     infer: Callable[[Any, np.ndarray, str, argparse.Namespace], tuple[str, Optional[dict]]]
     extra_args: Optional[Callable[[argparse.ArgumentParser], None]] = None
     gpu: bool = True          # False: model runs without PyTorch (e.g. ONNX) -> always CPU
+    # Which shared decoding options (see SHARED_OPTIONS) this engine really applies. Options the
+    # user sets that are not listed are reported once and ignored, never silently dropped.
+    supports: frozenset = frozenset()
+    english_only: bool = False  # accepts --language en/english silently, warns for anything else
 
 
 # --------------------------------------------------------------------------- #
@@ -68,21 +75,18 @@ def build_parser(spec: ModelSpec) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description=f"Transcribe OBS multitrack recordings with {spec.default_model_id}")
     p.add_argument("inputs", nargs="+", type=Path,
-                   help=".mkv file(s) and/or folder(s) containing them (folders are not searched recursively)")
+                   help="recording(s) and/or folder(s) of them (folders are not searched recursively)")
+    p.add_argument("--tag", default=spec.key,
+                   help=f"name of the output sub folder (default {spec.key}); lets one script serve several models")
     p.add_argument("--mic-track", type=int, default=1,
                    help="0-based audio stream of the microphone (default 1; stream 0 = OBS mix is skipped)")
     p.add_argument("--nvda-track", type=int, default=2,
                    help="0-based audio stream of the screen reader / desktop audio (default 2)")
     p.add_argument("--mic-label", default="MRH")
     p.add_argument("--nvda-label", default="NVDA")
-    p.add_argument("--force", action="store_true", help="re-transcribe even if output already exists")
-    p.add_argument("--no-reuse-wavs", action="store_true",
-                   help="always decode from the .mkv instead of reusing <name>.mic.wav/.nvda.wav "
-                        "left by whisperCPPPipeline.sh")
+    p.add_argument("--force", action="store_true", help="re-transcribe (and re-split audio) even if up to date")
     p.add_argument("--model-id", default=None, help=f"override (default {spec.default_model_id})")
-    p.add_argument("--language", default=None,
-                   help="spoken language (format is model specific; see the script's docstring)")
-    p.add_argument("--max-new-tokens", type=int, default=None)
+    add_decoding_args(p)
 
     g = p.add_argument_group("device")
     g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
@@ -109,6 +113,137 @@ def build_parser(spec: ModelSpec) -> argparse.ArgumentParser:
     return p
 
 
+
+# --------------------------------------------------------------------------- #
+# Shared decoding options
+# --------------------------------------------------------------------------- #
+# Every engine script, run_all.py and whisper.cpp accept the same options. Each engine maps them
+# onto its own native terms (the "native term" column of docs/guide/engines.md); an engine that
+# has no equivalent reports the option once and ignores it.
+SHARED_OPTIONS = {
+    "language": "--language",
+    "temperature": "--temperature",
+    "beam_size": "--beam-size",
+    "prompt": "--prompt",
+    "max_new_tokens": "--max-new-tokens",
+    "threads": "--threads",
+    "seed": "--seed",
+    "no_speech_threshold": "--no-speech-threshold",
+    "logprob_threshold": "--logprob-threshold",
+    "compression_ratio_threshold": "--compression-ratio-threshold",
+}
+
+
+def add_decoding_args(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group(
+        "decoding (shared by every engine; each maps these to its own native terms, "
+        "and reports any option it has no equivalent for)")
+    g.add_argument("--language", default=None,
+                   help="spoken language as a code (en) or name (English); 'auto' lets Whisper and Qwen detect it. "
+                        "Default: en")
+    g.add_argument("--temperature", type=float, default=None,
+                   help="sampling temperature; 0 = deterministic greedy decoding. Default: the engine's own")
+    g.add_argument("--beam-size", type=int, default=None,
+                   help="beam-search width; 1 = greedy. Default: the engine's own")
+    g.add_argument("--prompt", default=None,
+                   help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
+                        "not an instruction. Whisper: initial prompt; Qwen: context; Granite: keyword list")
+    g.add_argument("--max-new-tokens", type=int, default=None,
+                   help="upper bound on generated tokens per chunk")
+    g.add_argument("--threads", type=int, default=None,
+                   help="CPU threads (PyTorch intra-op threads, ONNX Runtime threads, whisper.cpp --threads)")
+    g.add_argument("--seed", type=int, default=None,
+                   help="random seed; only matters when --temperature is above 0")
+    g.add_argument("--no-speech-threshold", type=float, default=None,
+                   help="Whisper-family: skip a chunk when the no-speech probability is above this")
+    g.add_argument("--logprob-threshold", type=float, default=None,
+                   help="Whisper-family: retry at a higher temperature when the average log-probability is below this")
+    g.add_argument("--compression-ratio-threshold", type=float, default=None,
+                   help="Whisper-family: retry at a higher temperature when the text compresses more than this "
+                        "(repetition guard; whisper.cpp calls it the entropy threshold)")
+
+
+LANG_NAMES = {
+    "en": "English", "zh": "Chinese", "yue": "Cantonese", "ja": "Japanese", "ko": "Korean",
+    "de": "German", "fr": "French", "es": "Spanish", "pt": "Portuguese", "it": "Italian",
+    "ru": "Russian", "ar": "Arabic", "hi": "Hindi", "nl": "Dutch", "tr": "Turkish",
+}
+
+
+def language_name(lang: Optional[str]) -> Optional[str]:
+    """'en' -> 'English'; names pass through; None/'auto' -> None (detect)."""
+    if not lang or lang.lower() == "auto":
+        return None
+    return LANG_NAMES.get(lang.lower(), lang)
+
+
+def language_code(lang: Optional[str]) -> Optional[str]:
+    """'English' -> 'en'; codes pass through; None/'auto' -> None (detect)."""
+    if not lang or lang.lower() == "auto":
+        return None
+    inv = {v.lower(): k for k, v in LANG_NAMES.items()}
+    return inv.get(lang.lower(), lang.lower())
+
+
+def is_english(lang: Optional[str]) -> bool:
+    return not lang or language_code(lang) == "en"
+
+
+def gen_kwargs(args: argparse.Namespace) -> dict:
+    """Hugging Face generate() kwargs for --temperature / --beam-size (empty = engine default)."""
+    kw: dict = {}
+    t = getattr(args, "temperature", None)
+    if t is not None:
+        kw["do_sample"] = t > 0
+        if t > 0:
+            kw["temperature"] = t
+    if getattr(args, "beam_size", None):
+        kw["num_beams"] = args.beam_size
+    return kw
+
+
+_ONCE: set = set()
+
+
+def notice(msg: str) -> None:
+    if msg not in _ONCE:
+        _ONCE.add(msg)
+        log(msg)
+
+
+def warn_unsupported(spec: ModelSpec, args: argparse.Namespace) -> None:
+    for dest, flag in SHARED_OPTIONS.items():
+        value = getattr(args, dest, None)
+        if value is None or dest in spec.supports:
+            continue
+        if dest == "language" and spec.english_only and is_english(value):
+            continue
+        notice(f"[{spec.key}] {flag} {value} is ignored: this engine has no equivalent setting")
+
+
+def prepare_runtime(spec: ModelSpec, args: argparse.Namespace) -> None:
+    """Seed and CPU thread count for PyTorch engines (ONNX/whisper.cpp apply --threads themselves)."""
+    if not spec.gpu:
+        return
+    if args.seed is None and not args.threads:
+        return
+    import torch
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    if args.seed is not None:
+        torch.manual_seed(args.seed)
+
+
+def with_decode_fallback(spec_key: str, tuned, plain):
+    """Run tuned(); if the model rejects the decoding options (argument errors only - never
+    GPU or memory errors, which Engine handles), say so once and run plain() instead."""
+    try:
+        return tuned()
+    except (TypeError, ValueError, NotImplementedError) as e:
+        notice(f"[{spec_key}] decoding options not accepted by this model ({type(e).__name__}: {e}); using defaults")
+        return plain()
+
+
 def configure_env(args: argparse.Namespace) -> None:
     """Must run BEFORE torch is imported."""
     if args.gpu_index is not None:
@@ -118,38 +253,9 @@ def configure_env(args: argparse.Namespace) -> None:
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
-def expand_inputs(paths: list[Path]) -> list[Path]:
-    files: list[Path] = []
-    for p in paths:
-        if p.is_dir():
-            files += sorted(q for q in p.iterdir() if q.is_file() and q.suffix.lower() == ".mkv")
-        elif p.is_file():
-            files.append(p)
-        else:
-            sys.exit(f"not found: {p}")
-    if not files:
-        sys.exit("no .mkv files found in the given inputs")
-    return files
-
-
 # --------------------------------------------------------------------------- #
 # Audio in
 # --------------------------------------------------------------------------- #
-def decode_track(path: Path, track: int) -> np.ndarray:
-    """Decode ONE audio stream to 16 kHz mono float32. Other streams and the video
-    are not mapped, so ffmpeg never decodes them."""
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn",
-           "-map", f"0:a:{track}", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
-    r = subprocess.run(cmd, capture_output=True)
-    if r.returncode != 0:
-        err = "\n".join(l for l in r.stderr.decode(errors="replace").splitlines()
-                        if not re.search(r"libopenh264|Unable to create decoder|Last message repeated", l))
-        raise RuntimeError(
-            f"cannot decode audio stream {track} of {path.name}. OBS 'mix plus split' files have "
-            f"3 audio streams (0 = mix, 1 = mic, 2 = screen reader); check --mic-track/--nvda-track.\n{err}")
-    return np.frombuffer(r.stdout, dtype=np.float32).copy()
-
-
 def _read_wav(path: Path) -> np.ndarray:
     import soundfile as sf
     x, sr = sf.read(str(path), dtype="float32", always_2d=False)
@@ -160,18 +266,10 @@ def _read_wav(path: Path) -> np.ndarray:
     return x
 
 
-def load_source(src: Path, kind: str, track: int, args: argparse.Namespace) -> np.ndarray:
-    """Prefer the WAVs whisperCPPPipeline.sh already made (identical samples for every
-    model, no second decode); otherwise decode the track straight from the .mkv."""
-    base = src.with_suffix("")
-    wav = Path(f"{base}.{kind}.wav")
-    marker = Path(f"{base}.split-tracks")
-    if (not args.no_reuse_wavs and wav.is_file() and marker.is_file()
-            and wav.stat().st_mtime >= src.stat().st_mtime
-            and marker.read_text().strip() == f"mic={args.mic_track} nvda={args.nvda_track}"):
-        log(f"reusing {wav.name}")
-        return _read_wav(wav)
-    return decode_track(src, track)
+def load_source(src: Path, kind: str, args: argparse.Namespace) -> np.ndarray:
+    """mic.wav / nvda.wav of this recording (created by preprocess.split_one if missing or stale)."""
+    preprocess.split_one(src, args.mic_track, args.nvda_track, force=False)
+    return _read_wav(layout.wav_path(src, kind))
 
 
 # --------------------------------------------------------------------------- #
@@ -288,6 +386,8 @@ class Engine:
         self.device = resolve_device(args.device, spec.gpu)
         self.fell_back = False
         self.model: Any = None
+        warn_unsupported(spec, args)
+        prepare_runtime(spec, args)
         self._load()
 
     def _load(self) -> None:
@@ -342,19 +442,15 @@ def _write_atomic(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def output_prefix(spec: ModelSpec, src: Path) -> Path:
-    return src.parent / f"{src.stem}.{spec.key}"
-
-
-def is_up_to_date(spec: ModelSpec, src: Path) -> bool:
-    marker = Path(f"{output_prefix(spec, src)}.merged.txt")
+def is_up_to_date(args: argparse.Namespace, src: Path) -> bool:
+    marker = layout.engine_merged(src, args.tag, "txt")
     return marker.is_file() and marker.stat().st_size > 0 and marker.stat().st_mtime >= src.stat().st_mtime
 
 
-def whispercpp_json(spec: ModelSpec, model_id: str, segs: list[tuple[int, int, str]],
+def whispercpp_json(tag: str, model_id: str, segs: list[tuple[int, int, str]],
                     language: Optional[str], meta: dict) -> dict:
     return {
-        "model": {"type": spec.key, "id": model_id},
+        "model": {"type": tag, "id": model_id},
         "params": {"language": language or "auto"},
         "result": {"language": language or "auto"},
         "transcription": [
@@ -365,7 +461,7 @@ def whispercpp_json(spec: ModelSpec, model_id: str, segs: list[tuple[int, int, s
     }
 
 
-def write_merged(prefix: Path, labelled: list[tuple[str, list[tuple[int, int, str]]]]) -> int:
+def write_merged(out_dir: Path, stem: str, labelled: list[tuple[str, list[tuple[int, int, str]]]]) -> int:
     """Same merge as whisperCPPPipeline.sh: drop annotation-only segments, sort by (start, source order)."""
     items = []
     for order, (label, segs) in enumerate(labelled):
@@ -377,8 +473,9 @@ def write_merged(prefix: Path, labelled: list[tuple[str, list[tuple[int, int, st
     srt = "".join(f"{i}\n{srt_ts(a)} --> {srt_ts(b)}\n[{lab}] {t}\n\n"
                   for i, (a, b, _, lab, t) in enumerate(items, 1))
     txt = "".join(f"[{lab}] {t}\n" for _, _, _, lab, t in items)
-    _write_atomic(Path(f"{prefix}.merged.srt"), srt)
-    _write_atomic(Path(f"{prefix}.merged.txt"), txt)  # marker last
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _write_atomic(out_dir / f"{stem}.merged.srt", srt)
+    _write_atomic(out_dir / f"{stem}.merged.txt", txt)  # marker last
     return len(items)
 
 
@@ -416,42 +513,47 @@ def transcribe_source(engine: Engine, args: argparse.Namespace, wav: np.ndarray,
 
 
 def process_file(spec: ModelSpec, args: argparse.Namespace, engine: Engine, src: Path) -> None:
-    prefix = output_prefix(spec, src)
+    out_dir = layout.engine_dir(src, args.tag)
+    out_dir.mkdir(parents=True, exist_ok=True)
     plan = [("mic", args.mic_track, args.mic_label), ("nvda", args.nvda_track, args.nvda_label)]
     labelled = []
     for kind, track, label in plan:
-        wav = load_source(src, kind, track, args)
+        wav = load_source(src, kind, args)
         segs, lang, meta = transcribe_source(engine, args, wav, label)
         del wav
         meta.update({"source_file": src.name, "audio_stream": track, "label": label,
                      "device": engine.device, "fell_back_to_cpu": engine.fell_back})
-        _write_atomic(Path(f"{prefix}.{kind}.json"),
-                      json.dumps(whispercpp_json(spec, engine.model_id, segs, lang, meta),
+        _write_atomic(layout.engine_json(src, args.tag, kind),
+                      json.dumps(whispercpp_json(args.tag, engine.model_id, segs, lang, meta),
                                  ensure_ascii=False, indent=2))
         labelled.append((label, segs))
-    n = write_merged(prefix, labelled)
-    log(f"merged {n} segments -> {prefix.name}.merged.txt / .merged.srt")
+    n = write_merged(out_dir, src.stem, labelled)
+    log(f"merged {n} segments -> {out_dir}/{src.stem}.merged.txt / .merged.srt")
 
 
 def run(spec: ModelSpec, argv: Optional[list[str]] = None) -> None:
     args = build_parser(spec).parse_args(argv)
+    if args.language is None:
+        args.language = "en"  # every recording is English; --language auto opts out
     configure_env(args)
     if args.mic_track == args.nvda_track or min(args.mic_track, args.nvda_track) < 0:
         sys.exit("--mic-track and --nvda-track must be different non-negative integers")
 
-    files = expand_inputs(args.inputs)
+    files = layout.expand_inputs(args.inputs)
     engine: Optional[Engine] = None
     done, skipped, failed = 0, 0, []
     t_all = time.time()
 
     for src in files:
-        if not args.force and is_up_to_date(spec, src):
+        if not args.force and is_up_to_date(args, src):
             log(f"skipping (already transcribed): {src.name}")
             skipped += 1
             continue
         t0 = time.time()
         log(f"transcribing: {src.name}")
         try:
+            if args.force:
+                preprocess.split_one(src, args.mic_track, args.nvda_track, force=True)
             if engine is None:
                 engine = Engine(spec, args)
             process_file(spec, args, engine, src)

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """run_all.py - the whole pipeline for a folder of recordings, in one command.
 
-    uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
+    uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
+
+("translate" is the command defined in pyproject.toml; "transcribe" is an alias, and
+ `uv run run_all.py ...` or `python run_all.py ...` work too.)
 
 For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
 
@@ -10,19 +13,19 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ :  whispercpp, whisper, qwen, granite,
-                  granite41, parakeet, kyutai.
+                  granite41, parakeet, kyutai (all of them by default).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
-  4. fuse         an agreement vote across all engines, with a small Qwen/Granite model deciding
-                  only the contested spots -> <name>.final.txt / .final.srt beside the recording.
+  4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
+                  with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
 
 Finished work is skipped on re-runs (use --force to redo). One engine failing never stops the rest.
 
 Examples
     uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
-    uv run run_all.py ~/Videos/recordings --engines qwen,granite41,parakeet      # subset
-    uv run run_all.py ~/Videos/recordings --steps preprocess                     # only split audio
-    uv run run_all.py ~/Videos/recordings --steps fuse --judge granite           # re-fuse only
-    uv run run_all.py ~/Videos/recordings --dry-run                              # show the plan
+    uv run translate ~/Videos/recordings --engines qwen,granite41,parakeet       # subset
+    uv run translate ~/Videos/recordings --steps preprocess                      # only split audio
+    uv run translate ~/Videos/recordings --steps fuse --judge qwen               # re-fuse with another judge
+    uv run translate ~/Videos/recordings --dry-run                               # show the plan
 """
 from __future__ import annotations
 
@@ -37,6 +40,7 @@ ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+import common  # noqa: E402
 import engines as engine_registry  # noqa: E402
 import layout  # noqa: E402
 import preprocess  # noqa: E402
@@ -50,7 +54,8 @@ def log(*a) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="translate", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", nargs="?", type=Path, default=Path("."),
                    help="folder with the recordings (not searched recursively; default: current folder)")
     p.add_argument("--steps", default=",".join(STEPS), help=f"comma-separated subset of: {', '.join(STEPS)}")
@@ -86,12 +91,14 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--vad-model", type=Path, default=None, help="default: ggml-silero*.bin in whisper-home/models")
     g.add_argument("--whisper-device", type=int, default=None, help="whisper.cpp GPU index (--device)")
     g.add_argument("--whisper-no-gpu", action="store_true")
-    g.add_argument("--whisper-threads", type=int, default=None)
-    g.add_argument("--beam-size", type=int, default=None)
+
+    common.add_decoding_args(p)
+    p.set_defaults(language="en")
 
     g = p.add_argument_group("fusion")
-    g.add_argument("--judge", default="qwen",
-                   help="LLM decision maker: qwen (Qwen3-1.7B), qwen-4b, granite (Granite 4.0 micro) or a HF id")
+    g.add_argument("--judge", default="granite",
+                   help="LLM decision maker: granite (Granite 4.0 micro, default), qwen (Qwen3-1.7B), "
+                        "qwen-4b, or any Hugging Face causal-LM id")
     g.add_argument("--no-llm", action="store_true", help="fuse by majority/priority only")
     g.add_argument("--judge-all", action="store_true", help="let the LLM review every disagreement, not just ties")
     g.add_argument("--min-conf", type=float, default=0.5)
@@ -109,10 +116,21 @@ def device_flags(a) -> list[str]:
     return f
 
 
+def decode_flags(a) -> list[str]:
+    """The shared decoding options the user set, as CLI flags for the engine scripts."""
+    flags: list[str] = []
+    for dest, flag in common.SHARED_OPTIONS.items():
+        value = getattr(a, dest, None)
+        if value is not None:
+            flags += [flag, str(value)]
+    return flags
+
+
 def python_engine_cmd(defn, a) -> list[str]:
     cmd = [sys.executable, str(SCRIPTS / defn.script), str(a.folder), "--tag", defn.tag,
            "--mic-track", str(a.mic_track), "--nvda-track", str(a.nvda_track),
-           "--mic-label", a.mic_label, "--nvda-label", a.nvda_label, *defn.args, *device_flags(a)]
+           "--mic-label", a.mic_label, "--nvda-label", a.nvda_label, *defn.args, *device_flags(a),
+           *decode_flags(a)]
     if a.target_s is not None:
         cmd += ["--target-s", str(a.target_s)]
     if a.force:
@@ -148,8 +166,9 @@ def step_whispercpp(a, files) -> bool:
             log(f"whispercpp: would transcribe {f.name} -> {layout.engine_dir(f, 'whispercpp')}")
         return True
     cli, cli_args = whispercpp_runner.build_args(
-        home, a.whisper_model, "en", vad, a.whisper_no_gpu or a.device == "cpu", a.whisper_device,
-        a.whisper_threads, a.beam_size)
+        home, a.whisper_model, common.language_code(a.language) or "en", vad,
+        a.whisper_no_gpu or a.device == "cpu", a.whisper_device, a.threads, a.beam_size, a.prompt or "",
+        a.temperature, a.no_speech_threshold, a.logprob_threshold, a.compression_ratio_threshold)
     ok = True
     for f in files:
         try:
@@ -199,6 +218,8 @@ def step_fuse(a, tags) -> int:
            "--judge", a.judge,
            "--min-conf", str(a.min_conf), "--mic-label", a.mic_label, "--nvda-label", a.nvda_label,
            *device_flags(a)]
+    if a.threads:
+        cmd += ["--threads", str(a.threads)]
     if a.no_llm:
         cmd.append("--no-llm")
     if a.judge_all:

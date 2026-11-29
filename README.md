@@ -1,202 +1,341 @@
 # whisper-obs-pipeline
 
+[![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
+[![Docs](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/docs.yml/badge.svg)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
+
 I record software demos in which two voices are speaking at once: mine, and a screen reader (NVDA) announcing what is on screen. Both need to be in the transcripts and captions, and each needs to be labeled, so a reader can tell what I said from what the screen reader announced. A normal transcription tool produces one unlabeled stream of text, so I set this up to record the two voices on separate tracks in OBS, transcribe each one on its own, and merge them by time into a single labeled transcript and caption file.
 
-Concretely, it batch-transcribes screen recordings with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), with an optional **speaker-split mode** for OBS recordings that have separate microphone and desktop-audio (for example, screen reader) tracks. The result is one transcript, plus matching SRT captions, with a label before every line:
+The result is one transcript, plus matching SRT captions, with a label before every line:
 
-```
+```text
 [MRH] Okay, I'm starting on the worksheet now.
 [NVDA] Heading level one, Beginning Worksheet.
 [NVDA] Link, Question one.
 [MRH] Let me open the first question.
 ```
 
-It is a single Bash script. The only Python used is the standard-library `python3` that ships with Linux, to merge transcripts; there is nothing to `pip install`.
+It began as a single Bash script around [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It is now a pipeline that runs **seven speech-recognition engines** on an AMD GPU (with automatic CPU fallback), compares them, and produces one final transcript by **agreement voting**, with a small Granite language model deciding only the spots where the engines cannot agree. The original shell script still works on its own.
 
-## What it does
+**Full documentation: <https://mrhunsaker.github.io/whisper-obs-pipeline/>**
 
-- Converts video or audio files to 16 kHz mono WAV with ffmpeg (the format whisper.cpp wants).
-- Transcribes every file in a folder with whisper.cpp, producing TXT, SRT, VTT, JSON, CSV and LRC.
-- **Speaker-split mode:** separates the mic track from the desktop-audio track, transcribes each on its own, and merges them by timestamp with labels (default `[MRH]` and `[NVDA]`, configurable).
-- Optionally remuxes `.mkv` recordings to `.mp4` (no re-encode, all audio tracks kept) so they play in more players.
-- Skips work that is already done, so you can re-run it safely after a failure.
+## Contents
 
-## Repository layout
-
-```
-whisper-obs-pipeline/
-├── README.md
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── SECURITY.md
-├── LICENSE
-├── .editorconfig
-├── .gitignore
-├── .github/
-│   ├── workflows/ci.yml           # syntax check, ShellCheck, smoke test
-│   ├── ISSUE_TEMPLATE/            # bug report and feature request forms
-│   └── PULL_REQUEST_TEMPLATE.md
-├── scripts/
-│   └── whisperCPPPipeline.sh      # the pipeline
-├── tests/
-│   └── smoke-test.sh              # end-to-end test (stub whisper-cli, no GPU or models)
-├── docs/
-│   ├── setup-whisper-cpp.md       # build whisper.cpp, download models
-│   └── obs-recording.md           # configure OBS for two audio tracks
-└── examples/
-    ├── sample-merged.txt          # what split-mode output looks like
-    └── sample-merged.srt
-```
-
-## Requirements
-
-| Tool | Used for |
-|---|---|
-| [whisper.cpp](docs/setup-whisper-cpp.md), built | transcription (`build/bin/whisper-cli`) |
-| a Whisper model (`ggml-*.bin`) | split mode defaults to `ggml-large-v3.bin` |
-| `ffmpeg` | audio extraction and MKV to MP4 remux |
-| `python3` (standard library only) | merging the two transcripts in split mode |
-| `bash` 4.4+, `find`, `xargs`, `realpath` | the script itself (standard on Linux) |
-
-If you want to *play* H.264 video files with ffmpeg-based tools, use an ffmpeg build with H.264 decoding. Audio extraction and remuxing do not decode video.
+- [Quick start](#quick-start)
+- [What it does](#what-it-does)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [The engines](#the-engines)
+- [Shared decoding options](#shared-decoding-options)
+- [Output files](#output-files)
+- [How the final transcript is decided](#how-the-final-transcript-is-decided)
+- [AMD GPU notes](#amd-gpu-notes)
+- [Troubleshooting](#troubleshooting)
+- [The original whisper.cpp script](#the-original-whispercpp-script)
+- [Repository layout](#repository-layout)
+- [Development and tests](#development-and-tests)
+- [Contributing, security and license](#contributing-security-and-license)
 
 ## Quick start
 
 ```bash
-git clone https://github.com/<your-username>/whisper-obs-pipeline.git
+git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
 cd whisper-obs-pipeline
+uv sync
+uv run scripts/check_rocm.py                       # confirm a ROCm (AMD) build of PyTorch
+uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
 ```
 
-1. **Set up whisper.cpp and download a model:** see [docs/setup-whisper-cpp.md](docs/setup-whisper-cpp.md).
-2. **Record with two audio tracks in OBS:** see [docs/obs-recording.md](docs/obs-recording.md).
-3. **Run the pipeline:**
+`translate` is a command defined in `pyproject.toml` (`uv run transcribe` is an alias; `python run_all.py` works too). With no other options it runs **all seven engines** and uses **Granite 4.0 micro** as the decision-making model. For each recording it leaves a `.final.txt` and `.final.srt` beside the video, and puts everything else in a folder named after the recording.
+
+Before a long run, see the plan without running anything:
 
 ```bash
-./scripts/whisperCPPPipeline.sh --split-speakers \
-  --folder-home ~/Videos/recordings \
-  --whisper-home ~/whisper.cpp
+uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp --dry-run
 ```
 
-If you leave out `--folder-home` or `--whisper-home`, the script asks for them. Without `--split-speakers` and `--model`, it shows a menu of the models you have downloaded.
+## What it does
 
-## Modes
+- **Preprocesses OBS recordings.** Splits the microphone and screen-reader audio tracks into separate 16 kHz WAVs and remuxes `.mkv` to `.mp4` for playback. The OBS playback mix on track 1 is never decoded.
+- **Transcribes with seven engines**, one at a time so each has the whole GPU: whisper.cpp, Whisper (PyTorch), Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet TDT v2 and Kyutai STT.
+- **Sends only speech to the models.** A simple energy detector removes silence first, which saves time and prevents invented text on quiet tracks.
+- **Compares the engines**, against each other or against a reference transcript you provide (WER and CER).
+- **Fuses the results into one final transcript.** The engines vote word by word. A strict majority wins. Only genuine ties go to a small language model, which can only choose among the readings the engines produced and never writes text of its own.
+- **Records every decision** in an audit file, so you can see exactly why a word is in the final transcript.
+- **Runs on an AMD GPU** through ROCm builds of PyTorch, and **falls back to the CPU** on a load failure, a HIP error or repeated out-of-memory.
+- **Skips finished work**, so re-running after a failure, or after adding an engine, only does what is missing.
+- **Works with one command line.** Every engine accepts the same decoding options (`--temperature`, `--beam-size`, `--prompt`, `--threads`, ...) and applies them in its own terms.
 
-### Normal mode
+## How it works
 
-One transcript per file. Convert video to WAV first if needed:
+Each recording moves through four steps, and each step writes files that the next one reads:
+
+1. **Preprocess** writes `<name>/audio/mic.wav` and `nvda.wav`.
+2. **Transcribe** runs each engine on those two WAVs and writes `<name>/<engine>/`.
+3. **Compare** reads all engine folders and writes `<name>/compare.md`.
+4. **Fuse** reads all engine folders and writes `<name>.final.txt` and `.final.srt`.
+
+```mermaid
+flowchart LR
+    R[Recording .mkv] --> P[1 Preprocess]
+    P --> W[mic.wav and nvda.wav]
+    W --> E[2 Seven engines, one at a time]
+    E --> C[3 Compare]
+    E --> F[4 Fuse]
+    C --> CR[compare.md]
+    F --> FT[name.final.txt and .srt]
+```
+
+*The diagram repeats the numbered list above.*
+
+## Requirements
+
+| Requirement | Why | Notes |
+|---|---|---|
+| Linux (x86-64) | The pinned dependencies target Linux, where ROCm builds of PyTorch exist | |
+| [uv](https://docs.astral.sh/uv/) | Creates the Python 3.12 environment | Installs Python itself if needed |
+| `ffmpeg` | Splits audio tracks and remuxes MKV to MP4 | |
+| An AMD GPU with ROCm support | Fast inference for the PyTorch engines | Optional; everything also runs on the CPU, only slower |
+| [whisper.cpp](docs/getting-started/whisper-cpp.md), built | The `whispercpp` engine | Optional; skipped without `--whisper-home` |
+| Disk space and internet, once | Models download from Hugging Face on first use | Several GB per model. Afterwards everything works offline |
+
+For GPU use you also need the `amdgpu` kernel driver and your user in the `render` and `video` groups. The PyTorch ROCm wheels bring their own ROCm user-space libraries.
+
+## Installation
 
 ```bash
-./scripts/whisperCPPPipeline.sh --convert \
-  --folder-home ~/Videos/recordings \
-  --whisper-home ~/whisper.cpp \
-  --model ggml-medium.en.bin
+git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
+cd whisper-obs-pipeline
+uv sync
+uv run scripts/check_rocm.py
 ```
 
-Files that are already WAV are used as they are. Outputs are written next to each input (`name.txt`, `name.srt`, and so on).
+`uv sync` installs Python 3.12 and the pinned packages. The torch family (`torch`, `torchaudio`, `pytorch-triton-rocm`) comes from the PyTorch **ROCm** index; anything from PyPI would be a CUDA or CPU build that silently runs on the CPU. `check_rocm.py` verifies this and must end with:
 
-### Speaker-split mode
+```text
+OK: ROCm torch + torchaudio, no CUDA packages.
+```
 
-For OBS recordings with the mic and the desktop audio (for example NVDA) on separate tracks.
+The project's own test needs no GPU and no downloads:
 
 ```bash
-./scripts/whisperCPPPipeline.sh --split-speakers \
-  --folder-home ~/Videos/recordings \
-  --whisper-home ~/whisper.cpp
+uv run python tests/smoke-test-python.py
 ```
 
-What happens for each recording:
+Full instructions, including ffmpeg for each distribution and building whisper.cpp, are in the [Installation guide](https://mrhunsaker.github.io/whisper-obs-pipeline/getting-started/installation/).
 
-1. ffmpeg writes `name.mic.wav` and `name.nvda.wav` in a single pass.
-2. whisper.cpp transcribes each one separately (large-v3 unless you pass `--model`).
-3. The two transcripts are merged by start time into `name.merged.txt` and `name.merged.srt`, with a label before each line. See [examples/](examples/).
-4. The `.mkv` is remuxed to `.mp4` (turn off with `--no-mp4`).
+## Usage
 
-Output files in split mode:
+### Record the tracks in OBS
 
-| File | Contents |
-|---|---|
-| `name.merged.txt` | labeled lines, no timestamps |
-| `name.merged.srt` | the same lines with timestamps |
-| `name.mic.json`, `name.nvda.json` | per-channel transcripts with timestamps |
-| `name.mic.wav`, `name.nvda.wav` | the separated audio |
-| `name.split-tracks` | remembers which tracks were used, so changing them re-splits |
-| `name.mp4` | remuxed copy of an `.mkv` (all audio tracks kept) |
+The pipeline expects the "mix plus split" layout. Audio streams are numbered from 0:
 
-Notes:
+| Audio stream | Content | Used |
+|---|---|---|
+| 0 | Full mix (so the video sounds normal anywhere) | No, never decoded |
+| 1 | Microphone only | Yes, labelled `MRH` |
+| 2 | Screen reader (desktop audio) only | Yes, labelled `NVDA` |
 
-- `--outputs` is ignored in split mode; the merged files are the deliverable.
-- Bracketed annotations such as `[BLANK_AUDIO]` or `(silence)` are dropped when merging.
+See [Recording in OBS](docs/guide/obs-recording.md). If your file has only two streams, pass `--mic-track 0 --nvda-track 1`.
 
-**Which track is which.** `--mic-track` and `--nvda-track` are 0-based. If the file has two or more audio streams (OBS tracks), they pick streams. If it has one stereo stream, they pick channels (0 = left, 1 = right). The defaults are mic = 0 and NVDA = 1. If you use the "mix plus split" layout from the [OBS guide](docs/obs-recording.md), the first stream is the full mix, so run with `--mic-track 1 --nvda-track 2`. If the labels come out swapped, rerun with the numbers reversed; the script re-splits automatically.
+### Run it
 
-## Options
+```bash
+uv run translate DIR --whisper-home ~/whisper.cpp               # everything, every engine
+uv run translate DIR --engines qwen,granite41,parakeet,kyutai   # a subset of engines
+uv run translate DIR --skip-engines whispercpp,whisper          # leave some out
+uv run translate DIR --steps preprocess                         # only split the audio
+uv run translate DIR --steps fuse --judge qwen --force          # re-fuse with another judge
+uv run translate DIR --device cpu                               # no GPU
+uv run translate DIR --gpu-index 0 --hsa-override 11.0.0        # pick the discrete GPU on a laptop
+uv run translate DIR --dry-run                                  # show the plan only
+```
 
-| Option | Description |
-|---|---|
-| `--folder-home PATH` | Folder containing the media or WAV files |
-| `--whisper-home PATH` | whisper.cpp directory (must contain `build/bin/whisper-cli`) |
-| `--model NAME` | Model filename in `<whisper-home>/models`, or a full path |
-| `--convert` | Convert mp4, mkv, mov, webm, m4a, mp3, aac, flac, ogg and opus to 16 kHz mono WAV |
-| `--split-speakers` | Speaker-split mode (implies `--convert` and `--to-mp4`) |
-| `--mic-track N` / `--nvda-track N` | Which stream or channel is the mic / the desktop audio (default 0 / 1) |
-| `--mic-label TEXT` / `--nvda-label TEXT` | Labels in the merged transcript (default `MRH` / `NVDA`) |
-| `--to-mp4` / `--no-mp4` | Remux `.mkv` to `.mp4` without re-encoding / turn that off |
-| `--prompt` | After model selection, ask for an initial prompt to pass to whisper |
-| `--language LANG` | Language code, or `auto` (default `en`) |
-| `--device N` | GPU device index (default: whisper.cpp's default) |
-| `--no-gpu` | Force CPU-only inference |
-| `--threads N` | CPU threads |
-| `--beam-size N` | Beam size; `1` is much faster and lighter than the default 5 |
-| `--vad-model PATH` | Enable voice activity detection with this model |
-| `--outputs LIST` | Normal mode only: any of `txt,srt,vtt,json,json-full,csv,lrc,words` |
-| `--font-path PATH` | Font for the `words` output |
-| `--jobs N` | Parallel ffmpeg conversions (default: up to 4) |
-| `--force` | Redo conversions and transcripts even if outputs exist |
-| `-h`, `--help` | Show help |
+`DIR` is processed non-recursively; `.mkv .mp4 .mov .webm .m4a .mp3 .aac .flac .ogg .opus` are accepted. Anything already finished is skipped; `--force` redoes it. One engine failing never stops the others.
 
-The `words` output is whisper.cpp's karaoke-script feature (`.wts`). It needs a font, and the script skips it with a warning if the font file is not found.
+### Main options
 
-## Tips
+| Option | Default | Meaning |
+|---|---|---|
+| `--engines`, `--skip-engines` | all seven | Which engines run |
+| `--steps` | all four | Any of `preprocess,transcribe,compare,fuse` |
+| `--judge` | `granite` | Decision-making model: `granite`, `qwen`, `qwen-4b`, or a Hugging Face id |
+| `--no-llm`, `--judge-all`, `--min-conf` | off, off, 0.5 | Fusion without a model, with the model reviewing every disagreement, confidence floor |
+| `--mic-track`, `--nvda-track` | `1`, `2` | Which audio streams hold the microphone and the screen reader |
+| `--mic-label`, `--nvda-label` | `MRH`, `NVDA` | Labels in the transcript |
+| `--device`, `--gpu-index`, `--hsa-override`, `--no-cpu-fallback` | auto | GPU selection and fallback |
+| `--whisper-home`, `--whisper-model`, `--vad-model` | `$WHISPER_HOME`, `ggml-large-v3.bin`, auto | The whisper.cpp engine |
+| `--target-s` | 15 | Chunk length in seconds; smaller gives finer timestamps |
+| `--language` | `en` | `auto` lets Whisper and Qwen detect the language |
+| `--force`, `--dry-run`, `--stop-on-error`, `--no-mp4`, `--jobs` | | Housekeeping |
 
-- **Use a VAD model in split mode.** Each channel is silent while the other speaker talks, and Whisper tends to invent text on silence. If a Silero model such as `ggml-silero-v5.1.2.bin` is in `<whisper-home>/models`, the script uses it automatically. Download steps are in [docs/setup-whisper-cpp.md](docs/setup-whisper-cpp.md).
-- **The prompt is a vocabulary hint, not an instruction.** `--prompt` is good for names and jargon (`NVDA, JAWS, ARIA`). It will not reliably make Whisper insert speaker labels; that is what split mode is for.
-- **Faster runs:** use `ggml-large-v3-turbo.bin` and/or `--beam-size 1`.
-- **Re-runs are cheap.** Finished conversions and transcripts are skipped unless the input is newer, the track mapping changed, or you pass `--force`.
-- **One failed file does not stop the batch.** The script prints a summary and exits non-zero if anything failed.
+Every option of every script is in the generated [command-line reference](https://mrhunsaker.github.io/whisper-obs-pipeline/reference/cli/), and `uv run translate --help` prints the same.
 
-## Limitations
+### Run one engine
 
-- Split mode needs the sources on **separate tracks or channels** at recording time. A recording where everything was mixed into one track cannot be separated afterward.
-- If the desktop audio leaks into the mic (speakers instead of headphones), the same speech appears under both labels.
-- Anything else you put on the mic or desktop track (browser, music) is transcribed under that label.
-- Timestamps are segment-level. Overlapping speech from both sources is interleaved by start time.
+Each engine script works alone and writes to the same layout:
+
+```bash
+uv run scripts/qwen_pipeline.py DIR
+uv run scripts/granite_pipeline.py DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
+uv run scripts/compare_models.py DIR --engines qwen,granite41,final
+uv run scripts/fuse_transcripts.py DIR --judge qwen
+```
+
+## The engines
+
+All recordings are English, so every engine is configured for English.
+
+| Tag | Model | Runs on |
+|---|---|---|
+| `whispercpp` | Whisper large-v3 (ggml) via whisper.cpp | whisper.cpp (your build's GPU backend) |
+| `whisper` | `openai/whisper-large-v3` | PyTorch, ROCm GPU, CPU fallback |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B` | PyTorch, ROCm GPU, CPU fallback |
+| `granite` | `ibm-granite/granite-speech-5.0-2b` (October 2026) | PyTorch, ROCm GPU, CPU fallback |
+| `granite41` | `ibm-granite/granite-speech-4.1-2b` | PyTorch, ROCm GPU, CPU fallback |
+| `parakeet` | `nemo-parakeet-tdt-0.6b-v2` (English) | ONNX Runtime, CPU only |
+| `kyutai` | `kyutai/stt-2.6b-en-trfs` | PyTorch, ROCm GPU, CPU fallback |
+
+The engines are deliberately different, because fusion gets its strength from independent models making independent mistakes. A few strong models were left out because they need a newer `transformers` than this project pins or need NeMo, which would break the other engines: Cohere Transcribe, NVIDIA Nemotron 3.5 ASR and Canary-Qwen. Parakeet runs through ONNX for the same reason, which is why it is CPU-only. Details and reported accuracy are in [Speech engines](https://mrhunsaker.github.io/whisper-obs-pipeline/guide/engines/).
+
+## Shared decoding options
+
+Every engine script, and `translate` itself, accepts the same options. Each engine maps them onto its own native terms, because the models disagree on names (Whisper's "prompt" is Qwen's "context", and temperature is a `do_sample` plus `temperature` pair in Hugging Face). An option an engine cannot apply is reported once and ignored.
+
+| Option | Meaning | Example native terms |
+|---|---|---|
+| `--temperature` | 0 = deterministic | whisper.cpp `--temperature`; Whisper `temperature`; others `do_sample` + `temperature` |
+| `--beam-size` | beam width | `--beam-size`, `num_beams` |
+| `--prompt` | vocabulary hint (names, jargon) | `--prompt`, `prompt_ids`, Qwen `context`, Granite keyword list |
+| `--max-new-tokens` | generation limit | `max_new_tokens` |
+| `--threads` | CPU threads | PyTorch threads, ONNX Runtime threads, `--threads` |
+| `--seed` | reproducible sampling | `torch.manual_seed` |
+| `--no-speech-threshold`, `--logprob-threshold`, `--compression-ratio-threshold` | Whisper-family hallucination guards | `--no-speech-thold`, `--logprob-thold`, `--entropy-thold` |
+| `--language` | spoken language | per engine; `en` by default |
+
+```bash
+uv run translate DIR --temperature 0 --beam-size 5 --prompt "NVDA, JAWS, ARIA" --threads 8
+```
+
+The full mapping, and a matrix of which engine applies which option, is in the documentation.
+
+## Output files
+
+For `2026-10-24 12-25-06.mkv`:
+
+```text
+2026-10-24 12-25-06.mkv            your original, untouched
+2026-10-24 12-25-06.mp4            playback remux
+2026-10-24 12-25-06.final.txt      the fused final transcript
+2026-10-24 12-25-06.final.srt      the same as captions
+2026-10-24 12-25-06/
+    audio/        mic.wav  nvda.wav  split-tracks
+    whispercpp/   <name>.mic.json  <name>.nvda.json  <name>.merged.srt  <name>.merged.txt
+    whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/       (the same four files each)
+    final/        the fused result per track, and decisions.json (every disagreement)
+    compare.md    compare.json
+```
+
+Each engine folder holds whisper.cpp's split-mode files: JSON with `transcription[].offsets/timestamps/text` (plus an extra `pipeline` block recording device and speed), and merged `[LABEL] text` files. The merge is byte-identical to the shell script's, which a test checks. See [Output files](docs/guide/outputs.md) and [File formats](docs/reference/formats.md).
+
+## How the final transcript is decided
+
+The fusion step (`scripts/fuse_transcripts.py`) works per track, then re-merges the tracks by time:
+
+1. Words are normalised (case, punctuation and hyphens ignored; `1` equals `one`) and every engine is aligned, word by word, to the engine closest to all the others.
+2. Where all engines agree, the text is accepted as it is. Each stretch where any engine differs is a *region*.
+3. In each region every engine casts one vote. **A reading with a strict majority wins; no language model is involved.**
+4. Only contested regions go to the decision-making model (Granite 4.0 micro by default). It sees the agreed text before and after the region and the competing readings with their vote counts, and **it can only choose one of them**: its choice is read from next-token probabilities over the option letters, averaged over two option orders to cancel position bias. If it is not confident (below `--min-conf`), the plurality reading wins, with ties broken by an accuracy prior.
+5. Punctuation comes from the best-formatted engine and timing from the engine with the finest segments.
+
+Every decision is written to `<name>/final/decisions.json`. Fusion cannot see a mistake that all engines share, and it works best with three or more independent engines. See [Fusing transcripts](docs/guide/fusion.md) for the full algorithm, a worked example, tuning and limits.
+
+## AMD GPU notes
+
+- Run `uv run scripts/check_rocm.py` after every `uv sync`. A wrong torch build still runs, silently, on the CPU.
+- A laptop with an integrated and a discrete GPU exposes two devices. Choose with `--gpu-index`; each script logs the GPU it picked.
+- If ROCm sees no GPU or reports `HIP error: invalid device function`, try `--hsa-override 11.0.0` (for RDNA3 parts ROCm does not list, such as the Radeon RX 7700S). Confirm your architecture with `rocminfo`.
+- Models run one at a time, in separate processes, so each has the whole GPU. On 8 GB of VRAM a model that does not fit drops to the CPU by itself; choose a smaller one with `--model-id` (for example `Qwen/Qwen3-ASR-0.6B`) or `--judge qwen`.
+
+See [AMD GPU and ROCm](docs/hardware/rocm.md).
 
 ## Troubleshooting
 
-| Message or symptom | Cause and fix |
+| Symptom | First thing to try |
 |---|---|
-| `has a single mono audio stream ... cannot split` | OBS wrote one mixed track. Set up two tracks as described in [docs/obs-recording.md](docs/obs-recording.md). |
-| `track index out of range` | The file has fewer audio streams than `--mic-track` / `--nvda-track` expects. Check with `ffmpeg -i file.mkv`. |
-| `ffmpeg found no audio stream` | The file has no audio, or ffmpeg cannot read it. |
-| Labels are swapped | Rerun with `--mic-track` and `--nvda-track` reversed. |
-| Both labels show the same text | Both sources were on the same track, or the mic is picking up the desktop audio. |
-| Repeated "Thank you." or similar on silence | Add a VAD model (see Tips). |
-| `No WAV files found` | Pass `--convert` (or `--split-speakers`) so media files are converted first. |
-| Out of GPU memory | Use a smaller model, `--beam-size 1`, or `--no-gpu`. The script runs one processor at a time. |
-| Nothing happens on a re-run | Outputs are up to date. Use `--force` to redo them. |
+| `WARNING: torch X is NOT a ROCm build` | torch came from PyPI. See [When torch comes from PyPI](docs/hardware/rocm.md#when-torch-comes-from-pypi) |
+| `falling back to CPU` | Not an error. Fix the cause (memory, architecture) or pick a smaller model |
+| `track index out of range` | The file has fewer audio streams than expected; check with `ffmpeg -i file.mkv` |
+| Labels swapped | Re-run with `--mic-track 2 --nvda-track 1 --force` |
+| `... is ignored: this engine has no equivalent setting` | Informational: that engine cannot apply that shared option |
+| An engine fails, others continue | By design. Run it alone to see the traceback: `uv run scripts/<engine>_pipeline.py DIR` |
+| Nothing happens on re-run | Everything is up to date; use `--force` |
 
-## Contributing and support
+More in [Troubleshooting](docs/help/troubleshooting.md) and the [FAQ](docs/help/faq.md).
 
-Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md). Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
+## The original whisper.cpp script
 
-To check your changes locally (no GPU or models needed):
+`scripts/whisperCPPPipeline.sh` is the original pipeline, and it still works on its own if all you want is whisper.cpp output:
 
 ```bash
-shellcheck scripts/whisperCPPPipeline.sh tests/smoke-test.sh
-bash tests/smoke-test.sh
+./scripts/whisperCPPPipeline.sh --split-speakers \
+  --folder-home ~/Videos/recordings \
+  --whisper-home ~/whisper.cpp \
+  --mic-track 1 --nvda-track 2
 ```
 
-## License
+It writes beside each recording (`name.mic.json`, `name.merged.txt`, and so on). Its options, modes and tips are in [The whisper.cpp shell script](docs/guide/shell-script.md). It needs only bash, ffmpeg, whisper.cpp and the standard-library `python3`.
 
-APACHE 2.0 See [LICENSE](LICENSE).
+## Repository layout
+
+```text
+whisper-obs-pipeline/
+├── run_all.py                     the `translate` command (omnibus pipeline)
+├── pyproject.toml                 dependencies (ROCm torch), `translate`/`transcribe` commands
+├── mkdocs.yml                     documentation site configuration
+├── README.md  CHANGELOG.md  CONTRIBUTING.md  CODE_OF_CONDUCT.md  SECURITY.md  LICENSE
+├── scripts/
+│   ├── whisperCPPPipeline.sh      the original whisper.cpp pipeline
+│   ├── common.py                  shared engine plumbing and decoding options
+│   ├── engines.py                 engine registry and accuracy prior
+│   ├── layout.py  textnorm.py     file locations; word normalisation
+│   ├── preprocess.py              audio splitting and MP4 remux
+│   ├── whispercpp_runner.py       the whisper.cpp stage
+│   ├── qwen_pipeline.py  granite_pipeline.py  whisper_pipeline.py
+│   ├── parakeet_pipeline.py  kyutai_pipeline.py      the engines
+│   ├── compare_models.py          engine comparison
+│   ├── fuse_transcripts.py        agreement voting and the LLM tie-breaker
+│   └── check_rocm.py              verifies the ROCm install
+├── tests/
+│   ├── smoke-test.sh              shell script test (stub whisper-cli)
+│   ├── smoke-test-python.py       Python pipeline test (stub engines, no GPU)
+│   └── stub_engine.py
+├── docs/                          the documentation site (MkDocs)
+├── tools/gen_cli_docs.py          generates the CLI reference at build time
+├── examples/                      sample merged output
+└── .github/workflows/             ci.yml (tests), docs.yml (build and publish the docs)
+```
+
+## Development and tests
+
+Neither test needs a GPU, a model or whisper.cpp:
+
+```bash
+uv run python tests/smoke-test-python.py     # the Python pipeline: preprocessing, engines, fusion, comparison, translate
+bash tests/smoke-test.sh                     # the shell script
+```
+
+The Python test builds a synthetic three-track OBS recording and uses stub engines, so it covers everything except the real models' loading and inference code. If you change an engine script, run it once on a short real recording. To preview the documentation:
+
+```bash
+uv run --no-project --with-requirements docs/requirements.txt mkdocs serve
+```
+
+The docs are published to GitHub Pages by `.github/workflows/docs.yml` on every push to `main` that touches them (set **Settings, Pages, Source** to **GitHub Actions** once). See [Contributing and tests](docs/development/contributing.md), [Adding an engine](docs/development/adding-an-engine.md) and [Building and publishing these docs](docs/development/docs-site.md).
+
+## Contributing, security and license
+
+Bug reports, fixes and documentation improvements are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Report security problems as described in [SECURITY.md](SECURITY.md), not in public issues. For the license, see [LICENSE](LICENSE).
+
+The models used here have their own licenses; check each model's page before redistributing anything made with it. This project is not affiliated with OpenAI, Alibaba Cloud, IBM, NVIDIA, Kyutai or the whisper.cpp project.

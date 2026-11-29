@@ -2,7 +2,7 @@
 """Fuse the transcripts of all engines into one final transcript per recording.
 
     uv run scripts/fuse_transcripts.py ~/Videos/recordings
-    uv run scripts/fuse_transcripts.py talk.mkv --judge granite
+    uv run scripts/fuse_transcripts.py talk.mkv --judge qwen
 
 Reads every engine sub folder of a recording (<name>/<engine>/<name>.mic.json, .nvda.json) and
 writes, beside the recording:
@@ -22,7 +22,7 @@ HOW THE TRUTH IS DECIDED (agreement first, LLM only to break real ties)
      regions all engines agree, so that text is accepted as is.
   4. Inside a region, every engine casts one vote for the reading it produced.
        - a reading with a strict majority (> half of the engines) wins, no LLM involved;
-       - otherwise the region is contested and a small LLM (Qwen3 or Granite) is shown the
+       - otherwise the region is contested and a small LLM (Granite by default, or Qwen3) is shown the
          surrounding agreed text and the competing readings with their vote counts. It cannot
          write anything new: it can only pick one of the readings, scored from its next-token
          probabilities over the option letters, averaged over two option orders to cancel
@@ -181,8 +181,10 @@ class Judge:
     """Small instruct LLM used as a constrained decision maker: it never generates text, it only
     scores the option letters. ROCm GPU first, CPU fallback."""
 
-    def __init__(self, model_id: str, device_pref: str = "auto", cpu_fallback: bool = True):
+    def __init__(self, model_id: str, device_pref: str = "auto", cpu_fallback: bool = True,
+                 threads: Optional[int] = None):
         self.model_id, self.device_pref, self.cpu_fallback = model_id, device_pref, cpu_fallback
+        self.threads = threads
         self.model = self.tok = None
         self.device = None
         self.fell_back = False
@@ -191,6 +193,8 @@ class Judge:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        if self.threads:
+            torch.set_num_threads(self.threads)
         if self.device is None:
             self.device = common.resolve_device(self.device_pref)
         while True:
@@ -463,7 +467,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="comma-separated engine folders to use (those with no output are ignored)")
     p.add_argument("--priority", default=",".join(engines.PRIORITY),
                    help="accuracy prior for ties/fallbacks, best first")
-    p.add_argument("--judge", default="qwen",
+    p.add_argument("--judge", default="granite",
                    help=f"LLM decision maker: {', '.join(JUDGES)} or any Hugging Face causal-LM id")
     p.add_argument("--no-llm", action="store_true", help="majority/priority only, never load an LLM")
     p.add_argument("--judge-all", action="store_true",
@@ -482,6 +486,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--no-cpu-fallback", action="store_true")
     g.add_argument("--gpu-index", type=int, default=None)
     g.add_argument("--hsa-override", default=None, metavar="X.Y.Z")
+    g.add_argument("--threads", type=int, default=None, help="CPU threads for the decision-making model")
     return p
 
 
@@ -497,7 +502,7 @@ def run(argv: Optional[list[str]] = None, judge_factory=None) -> int:
     def get_judge():
         if "j" not in holder:
             holder["j"] = (judge_factory(args) if judge_factory
-                           else Judge(args.judge_id, args.device, not args.no_cpu_fallback))
+                           else Judge(args.judge_id, args.device, not args.no_cpu_fallback, args.threads))
         return holder["j"]
 
     done = 0

@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
 """Compare the transcripts different engines made of the same OBS recording.
 
-Reads the files already sitting next to each recording:
+Reads each engine's sub folder of a recording (see layout.py):
 
-    <name>.mic.json / .nvda.json              whisper.cpp   (whisperCPPPipeline.sh --split-speakers)
-    <name>.whisper.mic.json  / .nvda.json     whisper_pipeline.py   (PyTorch Whisper)
-    <name>.qwen.mic.json     / .nvda.json     qwen_pipeline.py
-    <name>.granite.mic.json  / .nvda.json     granite_pipeline.py
-    <name>.parakeet.mic.json / .nvda.json     parakeet_pipeline.py
+    <name>/whispercpp/<name>.mic.json, .nvda.json     whisper.cpp
+    <name>/whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/     the Python engines
+    <name>/final/                                       the fused result (opt in with --engines ...,final)
 
-and writes <name>.compare.md and <name>.compare.json beside the recording.
+and writes <name>/compare.md and <name>/compare.json.
 
 Two kinds of score, per source (mic / nvda):
 
   * Against a reference (ground truth), if you give one: WER and CER, with the
     substitution / deletion / insertion split. Put the correct text in
-    <name>.ref.mic.txt and <name>.ref.nvda.txt (auto-detected) or pass --ref-mic/--ref-nvda.
+    <name>/ref.mic.txt and <name>/ref.nvda.txt (auto-detected, in <name>/ or beside the recording) or pass --ref-mic/--ref-nvda.
   * Without a reference: pairwise disagreement between the engines and each engine's
     mean disagreement with all the others. The lowest is the "consensus" engine.
     This is a proxy, not accuracy: if every engine makes the same mistake it is invisible.
 
     uv run scripts/compare_models.py "2026-10-24 12-25-06.mkv"
-    uv run scripts/compare_models.py ~/Videos/recordings --engines qwen,granite,parakeet
+    uv run scripts/compare_models.py ~/Videos/recordings --engines qwen,granite,parakeet,final
 """
 from __future__ import annotations
 
@@ -29,25 +27,24 @@ import argparse
 import json
 import re
 import sys
-import unicodedata
 from itertools import combinations
 from pathlib import Path
 
 from rapidfuzz.distance import Levenshtein
 
-ENGINES = ["whispercpp", "whisper", "qwen", "granite", "parakeet"]
-KINDS = ("mic", "nvda")
+import engines as engine_registry
+import layout
+from textnorm import norm_text
+
+ENGINES = engine_registry.ALL_TAGS + ["final"]
+DEFAULT_ENGINES = engine_registry.ALL_TAGS
+KINDS = layout.KINDS
 ANNOTATION = re.compile(r"^\s*[\[\(].*[\]\)]\s*$")
 
 
 # ----------------------------------------------------------------------------- #
 # Loading
 # ----------------------------------------------------------------------------- #
-def run_path(src: Path, engine: str, kind: str) -> Path:
-    stem = src.stem if engine == "whispercpp" else f"{src.stem}.{engine}"
-    return src.parent / f"{stem}.{kind}.json"
-
-
 def load_json(path: Path) -> tuple[str, dict]:
     data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
     parts = []
@@ -62,12 +59,7 @@ def load_json(path: Path) -> tuple[str, dict]:
 # Text normalisation + metrics
 # ----------------------------------------------------------------------------- #
 def norm(text: str) -> str:
-    t = unicodedata.normalize("NFKC", text).lower()
-    t = re.sub(r"<[^>]+>", " ", t)
-    t = t.replace("-", " ").replace("\u2019", "'")
-    t = re.sub(r"[^\w\s']", " ", t)
-    t = re.sub(r"(?<!\w)'|'(?!\w)", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
+    return norm_text(text)
 
 
 def error_counts(ref: list, hyp: list) -> tuple[int, int, int]:
@@ -106,8 +98,8 @@ def compare_recording(src: Path, engines: list[str], ref_paths: dict[str, Path |
     meta: dict[str, dict[str, dict]] = {k: {} for k in KINDS}
     for eng in engines:
         for kind in KINDS:
-            p = run_path(src, eng, kind)
-            if p.is_file():
+            p = layout.find_engine_json(src, eng, kind)
+            if p is not None:
                 texts[kind][eng], meta[kind][eng] = load_json(p)
 
     result: dict = {"recording": src.name, "sources": {}}
@@ -117,7 +109,11 @@ def compare_recording(src: Path, engines: list[str], ref_paths: dict[str, Path |
             continue
         entry: dict = {"engines": sorted(have), "scores": {}, "pairwise": {}}
 
-        ref_file = ref_paths.get(kind) or Path(f"{src.with_suffix('')}.ref.{kind}.txt")
+        ref_file = ref_paths.get(kind)
+        if not ref_file:
+            ref_file = next((p for p in (layout.rec_dir(src) / f"ref.{kind}.txt",
+                                         src.parent / f"{src.stem}.ref.{kind}.txt") if p.is_file()),
+                            layout.rec_dir(src) / f"ref.{kind}.txt")
         ref_text = ref_file.read_text(encoding="utf-8") if ref_file.is_file() else None
         entry["reference"] = ref_file.name if ref_text is not None else None
 
@@ -188,33 +184,36 @@ def render_md(res: dict, labels: dict[str, str]) -> str:
         out.append("")
     out += ["---",
             "Text is lower-cased and stripped of punctuation before scoring, so punctuation and "
-            "capitalisation differences are ignored. Numbers are not normalised: \"20\" vs \"twenty\" "
-            "counts as an error. *Disagreement* measures how much an engine differs from the others, "
+            "capitalisation differences are ignored. Numbers 0-99 are spelled out, so \"20\" "
+            "and \"twenty\" agree; larger numbers are not normalised. *Disagreement* measures how much an engine differs from the others, "
             "not whether it is right. RTF = processing time / audio time (blank for whisper.cpp, "
             "which does not record it)."]
     return "\n".join(out) + "\n"
 
 
 # ----------------------------------------------------------------------------- #
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", nargs="+", type=Path, help=".mkv file(s) and/or folder(s) of them")
-    ap.add_argument("--engines", default=",".join(ENGINES),
-                    help=f"comma-separated subset of: {', '.join(ENGINES)}")
+    ap.add_argument("inputs", nargs="+", type=Path, help="recording(s) and/or folder(s) of them")
+    ap.add_argument("--engines", default=",".join(DEFAULT_ENGINES),
+                    help=f"comma-separated engine folders to compare (built in: {', '.join(ENGINES)})")
     ap.add_argument("--ref-mic", type=Path, default=None, help="ground-truth text for the mic track")
     ap.add_argument("--ref-nvda", type=Path, default=None, help="ground-truth text for the screen reader track")
     ap.add_argument("--mic-label", default="MRH")
     ap.add_argument("--nvda-label", default="NVDA")
-    args = ap.parse_args()
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
 
     engines = [e.strip() for e in args.engines.split(",") if e.strip()]
-    bad = [e for e in engines if e not in ENGINES]
-    if bad:
-        sys.exit(f"unknown engine(s): {', '.join(bad)}")
+    unknown = [e for e in engines if e not in ENGINES]
+    if unknown:  # custom engine folders are fine; just say so
+        print(f"note: not built-in engines (looking for their folders anyway): {', '.join(unknown)}",
+              file=sys.stderr)
 
-    files: list[Path] = []
-    for p in args.inputs:
-        files += sorted(q for q in p.iterdir() if q.suffix.lower() == ".mkv") if p.is_dir() else [p]
+    files = layout.expand_inputs(args.inputs)
 
     labels = {"mic": args.mic_label, "nvda": args.nvda_label}
     refs = {"mic": args.ref_mic, "nvda": args.ref_nvda}
@@ -224,14 +223,14 @@ def main() -> None:
         if not res:
             print(f"{src.name}: fewer than two engines have output next to it - nothing to compare", file=sys.stderr)
             continue
-        base = src.with_suffix("")
-        Path(f"{base}.compare.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+        layout.rec_dir(src).mkdir(parents=True, exist_ok=True)
+        (layout.rec_dir(src) / "compare.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
         md = render_md(res, labels)
-        Path(f"{base}.compare.md").write_text(md, encoding="utf-8")
+        (layout.rec_dir(src) / "compare.md").write_text(md, encoding="utf-8")
         print(md)
         wrote += 1
     if not wrote:
-        sys.exit(1)
+        print("nothing to compare yet (an engine needs output for at least two engines)", file=sys.stderr)
 
 
 if __name__ == "__main__":

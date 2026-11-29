@@ -1,0 +1,100 @@
+site_name: whisper-obs-pipeline
+site_description: >-
+  Batch transcription of OBS multitrack recordings with seven speech engines on an AMD GPU,
+  fused into one labelled transcript by agreement voting and a small LLM tie-breaker.
+site_url: https://mrhunsaker.github.io/whisper-obs-pipeline/
+repo_url: https://github.com/mrhunsaker/whisper-obs-pipeline
+repo_name: mrhunsaker/whisper-obs-pipeline
+edit_uri: edit/main/docs/
+
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  language: en
+  # Deliberately no navigation.instant: full page loads keep screen-reader focus and
+  # page-title announcements predictable.
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+plugins:
+  - search
+  - gen-files:
+      scripts:
+        - tools/gen_cli_docs.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+validation:
+  omitted_files: info
+  absolute_links: warn
+  unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: getting-started/installation.md
+      - Building whisper.cpp: getting-started/whisper-cpp.md
+      - Quick start: getting-started/quickstart.md
+  - User guide:
+      - Recording in OBS: guide/obs-recording.md
+      - How the pipeline works: guide/pipeline.md
+      - Output files: guide/outputs.md
+      - Speech engines: guide/engines.md
+      - Fusing transcripts: guide/fusion.md
+      - Comparing engines: guide/comparing.md
+      - The whisper.cpp shell script: guide/shell-script.md
+  - AMD GPU and ROCm: hardware/rocm.md
+  - Reference:
+      - Command-line options: reference/cli.md
+      - File formats: reference/formats.md
+      - Configuration and environment: reference/configuration.md
+  - Help:
+      - Troubleshooting: help/troubleshooting.md
+      - FAQ: help/faq.md
+  - Development:
+      - Contributing and tests: development/contributing.md
+      - Adding an engine: development/adding-an-engine.md
+      - Building and publishing these docs: development/docs-site.md
+      - Changelog: development/changelog.md

@@ -1,0 +1,16 @@
+Copy these files over the same paths in your repository (the folder structure here mirrors the repo).
+
+Delete these from your repository (they were removed or moved):
+  scripts/_nemotron_pipeline.py        Nemotron is removed
+  docs/obs-recording.md                moved to docs/guide/obs-recording.md
+  docs/setup-whisper-cpp.md            moved to docs/getting-started/whisper-cpp.md
+  docs/python-models.md                replaced by the new docs/ sections (only if you have it)
+  scripts/__pycache__/                 stale bytecode
+
+Then:
+  uv sync
+  uv run scripts/check_rocm.py         must end with: OK: ROCm torch + torchaudio, no CUDA packages.
+  uv run python tests/smoke-test-python.py
+  uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
+
+To publish the docs: Settings > Pages > Source: GitHub Actions (once), then push to main.

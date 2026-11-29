@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `uv run translate DIR` (alias `uv run transcribe`): the omnibus command, defined in `pyproject.toml` and backed by `run_all.py`. It preprocesses every recording, runs all seven engines, compares them and fuses the results. Defaults: every engine, Granite 4.0 micro as the decision-making model, English.
+- Engines: `whisper` (PyTorch Whisper), `parakeet` (Parakeet TDT v2, English, ONNX), `kyutai` (Kyutai STT 2.6B) and `granite41` (Granite Speech 4.1 2B, a variant of `granite_pipeline.py`), alongside the Qwen, Granite 5.0 and whisper.cpp engines.
+- One shared set of decoding options on every engine and on `translate`: `--language`, `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--no-speech-threshold`, `--logprob-threshold`, `--compression-ratio-threshold`. Each engine maps them to its own native terms (for example Whisper's `prompt_ids`, Qwen's `context`, whisper.cpp's `--entropy-thold`) and reports once any option it cannot apply.
+- `scripts/fuse_transcripts.py`: per-track agreement vote across all engines, with a small LLM (Granite 4.0 micro by default, or Qwen3) choosing only among contested readings; writes `<name>.final.txt` / `.final.srt` beside the recording plus an audit trail.
+- `scripts/compare_models.py`, `scripts/check_rocm.py`, `scripts/preprocess.py` (port of the shell script's split and remux steps), `scripts/whispercpp_runner.py`.
+- MkDocs documentation site (`mkdocs.yml`, `docs/`) with a CLI reference generated from the code, published to GitHub Pages by `.github/workflows/docs.yml`.
+- A Python job in CI running `tests/smoke-test-python.py`.
+
+### Changed
+
+- Outputs are now `<dir>/<name>/<engine>/` (whisper.cpp split-mode files), with split audio in `<dir>/<name>/audio/`. Only the mic and screen-reader streams are decoded; stream 0 (the mix) never is.
+- Parakeet defaults to the English-only v2 model.
+- `pyproject.toml`: build system and `translate`/`transcribe` commands; `pytorch-triton-rocm` pinned to the ROCm index; added `onnx-asr`, `rapidfuzz`, `soundfile`.
+- The README is rewritten around the full pipeline; the documentation moved into `docs/` sections.
+
+### Removed
+
+- Nemotron pipeline (needs a newer `transformers` than the rest of the project).
+
 ## [0.1.0] - 2026-10-24
 
 First public release.

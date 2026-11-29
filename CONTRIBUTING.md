@@ -53,6 +53,18 @@ bash tests/smoke-test.sh                                 # end-to-end, about 3 s
 
 CI runs the same three checks on every push and pull request. If you change behavior, add or adjust a case in `tests/smoke-test.sh`. If you can, also try the change once against a real whisper.cpp build and say so in the pull request.
 
+## Python pipeline
+
+The Python pipeline (`run_all.py` and `scripts/*.py`) has its own checks, and none of them needs a GPU, a model or whisper.cpp:
+
+```bash
+uv run python tests/smoke-test-python.py       # or: pip install numpy soundfile rapidfuzz && python tests/smoke-test-python.py
+python -m compileall -q scripts run_all.py tests tools
+uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict   # if you touched the docs
+```
+
+CI runs the same checks. Heavy libraries (`torch`, `transformers`, ...) are imported inside functions so the tests and `--help` work without them; keep it that way. See `docs/development/contributing.md` and `docs/development/adding-an-engine.md` for the design rules and how to add an engine.
+
 ## Code style (the script)
 
 - Keep `set -Eeuo pipefail`. Quote every expansion. Build commands as arrays (`args+=(--flag "$value")`), never as strings.

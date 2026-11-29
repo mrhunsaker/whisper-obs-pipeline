@@ -9,6 +9,8 @@ recordings/
 *.nvda.json
 *.merged.txt
 *.merged.srt
+*.compare.md
+*.compare.json
 
 # A local whisper.cpp checkout, its build output and models
 whisper.cpp/
