@@ -12,7 +12,7 @@ The data flow is:
 flowchart TD
   A[Recording file] --> B[preprocess.py / ffmpeg]
   B --> C[mic.wav and nvda.wav at 16 kHz]
-  C --> D[Six independent engine subprocesses]
+  C --> D[Six default engine subprocesses (optional Distil-Whisper with --engines all)]
   D --> E[Per-engine JSON and merged TXT/SRT]
   E --> F[compare_models.py]
   E --> G[fuse_transcripts.py]
@@ -72,7 +72,7 @@ The speech detector is energy-based, not a neural VAD. It calculates 30 ms frame
 
 ### `scripts/engines.py` — engine registry
 
-Defines the six engine tags used by `translate`, their script filenames, any fixed extra arguments, descriptive notes and whether the engine accepts a vocabulary prompt. It also defines the priority list used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
+Defines seven registered engine tags, their script filenames, fixed extra arguments, descriptive notes, vocabulary-prompt support and whether each engine runs by default. `DEFAULT_TAGS` contains the six core engines; `ALL_TAGS` also includes optional Distil-Whisper. The priority list is used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
 
 ### `scripts/textnorm.py` — word normalization
 
@@ -89,6 +89,7 @@ Each wrapper defines a model-specific `load()` and `infer()` function, a set of 
 | Script | Registry tag(s) | Key implementation details |
 |---|---|---|
 | `scripts/whisper_pipeline.py` | `whisper` | Transformers ASR pipeline; Whisper timestamp chunks; bounded initial prompt; optional translate-to-English task. |
+| `scripts/distil_pipeline.py` | `distil` (optional) | English-only Distil-Whisper large-v3; reuses the Whisper wrapper and dictionary initial-prompt path. |
 | `scripts/qwen_pipeline.py` | `qwen` | `qwen-asr` Transformers backend; temporary WAV input; vocabulary context; wraps generation to retry unsupported decode kwargs. |
 | `scripts/granite_pipeline.py` | `granite`, `granite41` | One wrapper for both checkpoints; builds transcription/translation prompts; processor plus speech seq2seq model. |
 | `scripts/parakeet_pipeline.py` | `parakeet` | ONNX Runtime through `onnx-asr`; int8 by default; CPU-only; greedy recognition. |

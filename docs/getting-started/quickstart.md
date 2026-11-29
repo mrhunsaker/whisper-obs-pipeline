@@ -1,122 +1,136 @@
 # Quick start
 
-This walks through one recording, from OBS to a final transcript. It assumes you finished [Installation](installation.md).
+This guide takes one OBS recording through the Python application, from isolated audio tracks to the final labelled transcript. It assumes you have completed [Installation](installation.md).
 
-## 1. Record with separate tracks
+## 1. Record separate audio streams
 
-OBS must store the microphone and the screen reader on separate audio tracks. The pipeline expects the layout this project recommends, "mix plus split":
+The program expects the microphone and screen-reader audio to be recorded separately. The recommended OBS layout is "mix plus split":
 
 | Audio stream (0-based) | Content | Used by the pipeline |
 |---|---|---|
 | 0 | Full mix, so the video sounds normal in any player | No. Never decoded |
 | 1 | Microphone only | Yes, labelled `MRH` |
-| 2 | Screen reader (desktop audio) only | Yes, labelled `NVDA` |
+| 2 | Screen reader / desktop audio only | Yes, labelled `NVDA` |
 
-[Recording in OBS](../guide/obs-recording.md) shows how to set this up and how to test it in ten seconds.
+See [Recording in OBS](../guide/obs-recording.md) for the complete setup and a short validation test. If your streams are ordered differently, pass `--mic-track` and `--nvda-track`.
 
 ## 2. Put recordings in a folder
 
 ```text
 ~/Videos/recordings/
-    2026-10-24 12-25-06.mkv
-    2026-10-25 09-02-41.mkv
+    demo-one.mkv
+    demo-two.mkv
 ```
 
-The folder is processed non-recursively. Besides `.mkv`, these are also accepted: `.mp4 .mov .webm .m4a .mp3 .aac .flac .ogg .opus`.
+The folder is processed non-recursively. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
 
-## 3. See the plan first (optional)
+## 3. See the plan first
 
 ```bash
-uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp --dry-run
+uv run translate ~/Videos/recordings --dry-run
 ```
 
-`--dry-run` prints every command it would run and changes nothing.
+The dry run prints the commands and stages without changing files or downloading models.
 
-## 4. Run everything
+## 4. Run the pipeline
 
 ```bash
-uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
+uv run translate ~/Videos/recordings
 ```
 
-`translate` is the command defined in the project's `pyproject.toml` (`uv run transcribe` is an alias). With no other options it runs **all seven engines** and uses **Granite 4.0 micro** as the decision-making model for the fusion step.
+`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses six core ASR engines: Whisper, Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet and Kyutai. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
-You will see progress like this. It is abbreviated, and the device name, timings and counts are illustrative, not measured:
+Distil-Whisper large-v3 is registered as an optional seventh engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
+
+```bash
+uv run translate ~/Videos/recordings --engines all
+```
+
+The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. Completed outputs are skipped; use `--force` to regenerate.
+
+## 5. Understand the output
+
+For `demo-one.mkv`:
 
 ```text
-[run_all] 2 recording(s) in /home/you/Videos/recordings: 2026-10-24 12-25-06.mkv, 2026-10-25 09-02-41.mkv
-[run_all] == 1/4 preprocess: split audio tracks + remux mkv to mp4
-[preprocess] splitting 2026-10-24 12-25-06.mkv (3 audio streams: mic=a:1, nvda=a:2)
-[run_all] == 2/4 transcribe: whispercpp, whisper, qwen, granite, granite41, parakeet, kyutai
-[run_all] -- qwen: Qwen3-ASR 1.7B
-[pipeline] GPU: AMD Radeon RX 7700S (ROCm/HIP 6.3...)
-[pipeline] loaded Qwen/Qwen3-ASR-1.7B on cuda in 9.4s
-[pipeline] [MRH] 612s of audio, 301s speech in 24 chunk(s)
-...
-[run_all] == 3/4 compare engines
-[run_all] == 4/4 fuse: agreement vote + LLM tie-breaks -> <name>.final.txt
-[fuse] 2026-10-24 12-25-06.mkv [MRH]: fusing 7 engine(s): granite41, qwen, ...
-[fuse] 2026-10-24 12-25-06.mkv [MRH]: 38 disagreement region(s) {'majority': 31, 'llm': 5, 'fallback-plurality': 2}
-[run_all] == summary
+demo-one.mkv
+demo-one.mp4                 optional playback remux
+demo-one.final.txt           final labelled transcript
+demo-one.final.srt           matching timed captions
+demo-one/
+  audio/mic.wav              16 kHz mono microphone audio
+  audio/nvda.wav             16 kHz mono screen-reader audio
+  whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/
+                             per-engine JSON, TXT and SRT
+  distil/                     present only when selected
+  final/decisions.json        audit of disagreement decisions
+  compare.md                  human-readable comparison
+  compare.json                machine-readable comparison
 ```
 
-The first run is the slowest because every model downloads once. Re-running is cheap: finished work is skipped.
+Read [Output files](../guide/outputs.md) for the full directory tree and [Fusing transcripts](../guide/fusion.md) to understand how final words are selected.
 
-## 5. Read the results
+## Dictionary / vocabulary hints
 
-Beside each recording you now have:
+Create a repository-root `.dictionary` file with one term per line:
 
 ```text
-2026-10-24 12-25-06.final.txt     the transcript you want
-2026-10-24 12-25-06.final.srt     the same, as captions
-2026-10-24 12-25-06.mp4           playback copy
-2026-10-24 12-25-06/              everything else
+# Product names, screen-reader terms and specialist vocabulary
+NVDA
+JAWS
+ARIA
+WebAIM
 ```
 
-Open the transcript:
+Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Qwen passes them as contextual text; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet and Kyutai do not accept a vocabulary prompt and skip the dictionary.
+
+Override the file for one run with `--prompt`, or choose another file with `--dictionary`:
 
 ```bash
-less "$HOME/Videos/recordings/2026-10-24 12-25-06.final.txt"
+uv run translate ~/Videos/recordings --prompt "NVDA, JAWS, ARIA"
+uv run translate ~/Videos/recordings --dictionary ~/terms/project-vocabulary.txt
+uv run translate ~/Videos/recordings --engines distil
 ```
 
-To see what each engine heard, or why the fusion chose a word, look inside the recording's folder: [Output files](../guide/outputs.md) describes every file.
+A dictionary is a spelling/context hint, not a guarantee that a model will recognize every term.
 
 ## Common variations
 
-Run a subset of engines (faster, and it needs less disk):
+Run a subset of the core engines:
 
 ```bash
 uv run translate ~/Videos/recordings --engines qwen,granite41,parakeet,kyutai
 ```
 
-Only split the audio (useful to check that the tracks are right before a long run):
+Only split the audio, so you can verify track isolation before a long inference run:
 
 ```bash
 uv run translate ~/Videos/recordings --steps preprocess
 ```
 
-Re-fuse with a different decision-making model (the default is Granite 4.0 micro), without re-transcribing anything:
+Re-fuse existing transcripts with a different decision-making model:
 
 ```bash
 uv run translate ~/Videos/recordings --steps fuse --judge qwen --force
 ```
 
-Run on the CPU only:
+Run on CPU only:
 
 ```bash
 uv run translate ~/Videos/recordings --device cpu
 ```
 
-Use the discrete GPU on a laptop that also has an integrated one:
+Choose a GPU on a hybrid laptop:
 
 ```bash
 uv run translate ~/Videos/recordings --gpu-index 0 --hsa-override 11.0.0
 ```
 
-(`--hsa-override` is only needed if ROCm does not list your GPU; see [AMD GPU and ROCm](../hardware/rocm.md).)
+Use `--hsa-override` only when ROCm does not recognize your GPU architecture; see [AMD GPU and ROCm](../hardware/rocm.md).
 
 ## If the labels are swapped
 
-If `[MRH]` text is really the screen reader, your track numbers are reversed for this file. Re-run with the numbers swapped; the audio is re-split automatically because the track mapping changed:
+If `[MRH]` text is actually the screen reader, swap the stream indexes. The audio is re-split when the mapping changes:
 
 ```bash
 uv run translate ~/Videos/recordings --mic-track 2 --nvda-track 1 --force
@@ -125,5 +139,6 @@ uv run translate ~/Videos/recordings --mic-track 2 --nvda-track 1 --force
 ## Next steps
 
 - [How the pipeline works](../guide/pipeline.md)
-- [Speech engines](../guide/engines.md): what each one is and when it might fail
-- [Comparing engines](../guide/comparing.md): measure them on your own audio with a reference transcript
+- [Speech engines](../guide/engines.md): model architecture, dictionary support and compatibility
+- [Comparing engines](../guide/comparing.md): measure accuracy on your own audio with a reference transcript
+- [Configuration](../reference/configuration.md): environment variables and model cache

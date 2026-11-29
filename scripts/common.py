@@ -17,7 +17,7 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt vocabulary hint for engines that support one (whisper, whispercpp, qwen,
+          --prompt vocabulary hint for engines that support one (whisper, distil, qwen,
           granite). Parakeet and Kyutai have no prompt input and skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """

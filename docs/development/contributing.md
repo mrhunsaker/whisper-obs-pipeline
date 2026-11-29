@@ -15,7 +15,8 @@ scripts/
     preprocess.py              audio splitting and MP4 remux (port of the shell script's steps)
     whispercpp_runner.py       retained helper; not in the current translate engine registry
     qwen_pipeline.py, granite_pipeline.py, whisper_pipeline.py,
-    parakeet_pipeline.py, kyutai_pipeline.py      one script per engine family
+    distil_pipeline.py, parakeet_pipeline.py, kyutai_pipeline.py
+                                                one script per engine family
     compare_models.py          engine comparison
     fuse_transcripts.py        agreement voting and the LLM tie-breaker
     check_rocm.py              verifies the ROCm install
@@ -61,7 +62,7 @@ The Python test builds a synthetic OBS-style recording with ffmpeg (three audio 
 - fusion: majorities, language-model tie-breaks, low-confidence fallback, single-engine tracks, `--no-llm`,
 - comparison with and without a reference,
 - every engine script accepts every shared option, and each maps it to its own native term,
-- the `translate` defaults (all engines, Granite judge, English) and option passthrough,
+- the `translate` defaults (six core engines; optional Distil-Whisper excluded unless selected, Granite judge, English) and option passthrough,
 - the standalone shell script's transcript merge behavior,
 - the whole pipeline end to end, in real subprocesses, with stub engines.
 

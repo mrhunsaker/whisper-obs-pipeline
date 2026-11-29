@@ -39,7 +39,7 @@ Blank lines and lines whose first non-space character is `#` are ignored. Remain
 
 - `--prompt "term one, term two"` overrides the dictionary for that invocation.
 - `--dictionary PATH` selects another dictionary file.
-- Engines without a prompt/context input (Parakeet and Kyutai in this implementation) skip it.
+- Engines without a prompt/context input (Parakeet and Kyutai in this implementation) skip it. Distil-Whisper uses Whisper's initial-prompt token IDs, with the same 224-token cap.
 - The orchestrator forwards prompts only to engines registered as prompt-capable.
 
 ## Environment variables used by libraries and devices
@@ -61,7 +61,7 @@ The `translate` application sets GPU-related variables before model imports. Set
 |---|---|---|
 | Input folder | Current directory | Non-recursive scan |
 | Stages | preprocess, transcribe, compare, fuse | Select with `--steps` |
-| ASR engines | All six registered engines | Select with `--engines` or exclude with `--skip-engines` |
+| ASR engines | Six core engines | `--engines all` includes optional Distil-Whisper; `--engines distil` runs only that model |
 | Microphone stream | 1 | Zero-based audio-stream index |
 | Screen-reader stream | 2 | Zero-based audio-stream index |
 | Labels | `MRH`, `NVDA` | Change with `--mic-label` and `--nvda-label` |

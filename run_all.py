@@ -13,7 +13,7 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ : whisper, qwen, granite, granite41,
-                  parakeet and kyutai (all of them by default).
+                  parakeet and kyutai (six default engines; optional Distil-Whisper is available by tag).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
@@ -25,7 +25,7 @@ WOP_TARGET_S, WOP_JOBS, WOP_MIN_CONF, ... Flags given on the command line
 still win. Command-line flags always override .env.
 
 Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
---prompt vocabulary hint for engines that support one (whisper, qwen, granite). Parakeet and
+--prompt vocabulary hint for engines that support one (whisper, distil, qwen, granite). Parakeet and
 Kyutai are never passed vocabulary hints.
 Override with --prompt; point elsewhere with --dictionary.
 
@@ -119,8 +119,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("folder", nargs="?", type=Path, default=Path("."),
                    help="folder with the recordings (not searched recursively; default: current folder)")
     p.add_argument("--steps", default=",".join(STEPS), help=f"comma-separated subset of: {', '.join(STEPS)}")
-    p.add_argument("--engines", default="all",
-                   help=f"comma-separated subset of: {', '.join(engine_registry.ALL_TAGS)} (default: all)")
+    p.add_argument("--engines", default="default",
+                   help=f"default runs the core engines; all also includes optional engines; "
+                        f"or provide a comma-separated subset of: {', '.join(engine_registry.ALL_TAGS)}")
     p.add_argument("--skip-engines", default="", help="engines to leave out")
     p.add_argument("--force", action="store_true", help="redo everything even if up to date")
     p.add_argument("--dry-run", action="store_true", help="print what would run, run nothing")
@@ -337,7 +338,12 @@ def main(argv=None) -> int:
     if bad:
         log(f"unknown step(s): {', '.join(bad)}")
         return 2
-    tags = engine_registry.ALL_TAGS if a.engines == "all" else [e.strip() for e in a.engines.split(",") if e.strip()]
+    if a.engines == "all":
+        tags = engine_registry.ALL_TAGS
+    elif a.engines == "default":
+        tags = engine_registry.DEFAULT_TAGS
+    else:
+        tags = [e.strip() for e in a.engines.split(",") if e.strip()]
     tags = [t for t in tags if t not in {e.strip() for e in a.skip_engines.split(",")}]
     unknown = [t for t in tags if t not in engine_registry.ENGINES]
     if unknown:

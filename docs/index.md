@@ -11,7 +11,7 @@ This project is designed for software demonstrations in which a person speaks wh
 [MRH] I will change the first option.
 ```
 
-The Python application runs six speech-recognition engines independently, compares their transcripts, and fuses their readings by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
+The Python application registers seven speech-recognition engines: six core engines run by default, with optional Distil-Whisper available for an additional English-only Whisper-family comparison. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
 ## Start here
 
@@ -34,7 +34,7 @@ The Python application runs six speech-recognition engines independently, compar
 
 The default OBS mapping is zero-based: stream 0 is the playback mix and is not decoded; stream 1 is the microphone; stream 2 is desktop/screen-reader audio. If your recording has a different layout, change `--mic-track` and `--nvda-track`.
 
-## The six Python ASR engines
+## The six default Python ASR engines
 
 | Output tag | Model | Runtime | GPU support in this project |
 |---|---|---|---|
@@ -44,8 +44,9 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `granite41` | IBM Granite Speech 4.1 2B | Transformers | ROCm GPU, CPU fallback |
 | `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
 | `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
+| `distil` (optional) | Distil-Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback |
 
-These are the engines registered for `translate`. The original whisper.cpp implementation is not a seventh Python engine; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the six default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all seven registered engines with `--engines all`. The original whisper.cpp implementation is not a seventh Python engine; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 

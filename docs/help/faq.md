@@ -2,19 +2,29 @@
 
 ## What does the program do?
 
-It extracts two audio streams from a recording, transcribes each independently with six Python ASR engines, compares their outputs, and combines the candidate readings into one time-ordered labelled transcript and SRT caption file. It is designed for recordings where a human microphone and a screen reader are recorded separately.
+It extracts two audio streams from a recording, transcribes each independently, compares their outputs, and combines candidate readings into one time-ordered labelled transcript and SRT caption file. It is designed for recordings where a human microphone and a screen reader are recorded separately.
 
-## Why six engines?
+## Why use multiple engines?
 
 Different model families make different mistakes. Independent outputs provide candidate readings for the voting stage and make disagreement visible. More models are not automatically better: correlated errors reduce the value of another vote, and no voting system can detect an error shared by every engine.
 
 ## Which models are actually run?
 
-The six tags registered for `translate` are `whisper`, `qwen`, `granite`, `granite41`, `parakeet` and `kyutai`. Their default checkpoint IDs, runtimes, supported options and limitations are documented in [Speech engines](../guide/engines.md). The original whisper.cpp Bash pipeline is a separate application, not an additional engine in the default Python run.
+The Python registry contains seven tags: `whisper`, `qwen`, `granite`, `granite41`, `parakeet`, `kyutai` and optional `distil`. The first six are the default set. Distil-Whisper large-v3 is English-only, accepts Whisper's dictionary prompt, and is excluded from the default set because it is derived from the same Whisper model family. Use `--engines distil` to run it alone or `--engines all` to run all seven. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
+
+The original whisper.cpp Bash pipeline is a separate application, not an ASR engine in the Python registry.
 
 ## Do I have to run every engine?
 
-No. Use `--engines qwen,granite41,parakeet` to select a subset, or `--skip-engines whisper` to omit one from the default set. Three or more independent engines are preferable for useful strict-majority voting. Completed engine outputs are skipped on later runs, so you can add engines and re-run fusion.
+No. Use `--engines qwen,granite41,parakeet` to select a subset, or `--skip-engines whisper` to omit one from the default set. Three or more independent engines are preferable for useful strict-majority voting. Completed engine outputs are skipped on later runs, so you can add engines and re-run comparison and fusion.
+
+## Which engines accept the dictionary?
+
+The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives contextual text; Granite receives a keyword list. Parakeet and Kyutai do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
+
+## Why are some promising models not included?
+
+The shared environment pins `transformers==4.57.6`. Some newer models require Transformers 5.x, and installing them into the same environment would break the pinned model stack. Fun-ASR-Nano has a particularly attractive native `keywords` input, but its official Transformers export currently documents 5.17.0. VibeVoice-ASR and Nemotron 3.5 ASR also require 5.x. See [Other candidates evaluated](../guide/engines.md#other-candidates-evaluated).
 
 ## Does the program send audio or transcripts to a service?
 
@@ -23,10 +33,6 @@ The application performs inference locally. It downloads model files from Huggin
 ## Why are there two audio tracks?
 
 The program does not perform diarization on one mixed waveform. It expects the microphone and screen-reader audio to be isolated in different audio streams (or, for a single stereo stream, different channels). Each track is transcribed and fused separately, then the results are interleaved by timestamp.
-
-## Can I process an ordinary audio file?
-
-Yes, provided the two sources are available as separate streams or channels. A mono file with both voices already mixed cannot be separated by this program. You can still process one source by mapping the desired stream to one of the input tracks, but the second transcript track may be empty or invalid depending on the media layout.
 
 ## Why does stream 0 not get transcribed?
 
@@ -72,4 +78,4 @@ Many wrappers accept `--model-id`. The replacement must be compatible with the w
 
 ## Does this replace whisper.cpp?
 
-No. The original `scripts/whisperCPPPipeline.sh` remains independently usable. It is not required for the six Python ASR engines and is not launched by `translate`. See [The whisper.cpp shell script](../guide/shell-script.md).
+No. The original `scripts/whisperCPPPipeline.sh` remains independently usable. It is not required for the Python ASR engines and is not launched by `translate`. See [The whisper.cpp shell script](../guide/shell-script.md).

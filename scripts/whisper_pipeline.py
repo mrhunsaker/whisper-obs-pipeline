@@ -33,7 +33,7 @@ SUPPORTS = frozenset({"language", "temperature", "beam_size", "prompt", "max_new
 MAX_PROMPT_TOKENS = 224
 
 
-def build_prompt_ids(tokenizer, prompt: str | None, max_tokens: int = MAX_PROMPT_TOKENS):
+def build_prompt_ids(tokenizer, prompt: str | None, max_tokens: int = MAX_PROMPT_TOKENS, engine_key: str = "whisper"):
     """Build a bounded Whisper initial prompt, retaining its leading special/prompt tokens."""
     if not prompt:
         return None
@@ -41,7 +41,7 @@ def build_prompt_ids(tokenizer, prompt: str | None, max_tokens: int = MAX_PROMPT
     token_count = int(prompt_ids.shape[-1])
     if token_count > max_tokens:
         common.notice(
-            f"[whisper] vocabulary prompt has {token_count} tokens; truncating to "
+            f"[{engine_key}] vocabulary prompt has {token_count} tokens; truncating to "
             f"{max_tokens} to fit Whisper's decoder context")
         prompt_ids = prompt_ids[..., :max_tokens]
     return prompt_ids
@@ -69,7 +69,8 @@ def load(model_id, device, args):
         torch_dtype=dtype,
         device="cuda:0" if on_gpu else "cpu",
     )
-    pipe._prompt_ids = build_prompt_ids(pipe.tokenizer, args.prompt)
+    pipe._engine_key = getattr(args, "_engine_key", "whisper")
+    pipe._prompt_ids = build_prompt_ids(pipe.tokenizer, args.prompt, engine_key=pipe._engine_key)
     return pipe
 
 
@@ -101,7 +102,7 @@ def infer(pipe, wav, device, args):
         with torch.inference_mode():
             return pipe({"raw": wav, "sampling_rate": SR}, return_timestamps=True, generate_kwargs=gen)
 
-    out = common.with_decode_fallback("whisper", lambda: run_pipe({**base, **tuned_kwargs(args)}),
+    out = common.with_decode_fallback(getattr(pipe, "_engine_key", "whisper"), lambda: run_pipe({**base, **tuned_kwargs(args)}),
                                       lambda: run_pipe(base))
     dur = len(wav) / SR
     segs = []

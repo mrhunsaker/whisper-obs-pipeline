@@ -57,7 +57,7 @@ The built-in aliases map to these Hugging Face causal language models:
 | `qwen-4b` | `Qwen/Qwen3-4B` |
 | Any other value | Treated as a Hugging Face model ID |
 
-These are **decision-making language models**, not the six speech-recognition engines. The judge is loaded lazily, only when the first region needs adjudication. It uses ROCm/PyTorch where available and supports CPU fallback unless disabled.
+These are **decision-making language models**, not the ASR engines. The judge is loaded lazily, only when the first region needs adjudication. It uses ROCm/PyTorch where available and supports CPU fallback unless disabled.
 
 For a contested region, the prompt contains:
 
