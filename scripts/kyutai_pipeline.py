@@ -7,6 +7,9 @@ Note:     it is a streaming model with a 2.5 s output delay; here it is run offl
           with silence appended so the last words are flushed. It wants 24 kHz audio, so each
           chunk is resampled from 16 kHz.
 
+The processor must receive audio by keyword: its first positional parameter is images.
+The processor output is moved to the model device and validated before generation.
+
 How the shared options map onto Kyutai STT:
     --temperature    `do_sample` + `temperature` passed to generate()
     --max-new-tokens `max_new_tokens` (the model caps it at the number of audio frames)
@@ -16,6 +19,8 @@ How the shared options map onto Kyutai STT:
 
     uv run scripts/kyutai_pipeline.py ~/Videos/recordings
 """
+import traceback
+
 import numpy as np
 
 import common
@@ -39,6 +44,19 @@ def load(model_id, device, args):
     return model, processor
 
 
+def prepare_inputs(processor, audio, model):
+    """Pass audio through the processor's named audio input and move its batch to the model."""
+    inputs = processor(audio=audio)
+    # BatchFeature.to() may return a new object; always keep its return value.
+    inputs = inputs.to(model.device, dtype=model.dtype)
+    missing = {"input_values"} - set(inputs.keys())
+    if missing:
+        raise RuntimeError(
+            f"processor output is missing {sorted(missing)} (got {sorted(inputs.keys())}); "
+            "the Kyutai generate() path cannot run without them")
+    return inputs
+
+
 def infer(bundle, wav, device, args):
     import torch
     import torchaudio
@@ -51,8 +69,7 @@ def infer(bundle, wav, device, args):
         x = np.concatenate([np.zeros(int(PREFIX_S * MODEL_SR), dtype=np.float32), x])
     if not getattr(fe, "audio_delay_seconds", 0):
         x = np.concatenate([x, np.zeros(int(SUFFIX_S * MODEL_SR), dtype=np.float32)])
-    inputs = processor(x)
-    inputs.to(model.device, dtype=model.dtype)
+    inputs = prepare_inputs(processor, x, model)
     tuned = {k: v for k, v in common.gen_kwargs(args).items() if k != "num_beams"}
     if args.max_new_tokens:
         tuned["max_new_tokens"] = args.max_new_tokens
@@ -61,7 +78,14 @@ def infer(bundle, wav, device, args):
         with torch.inference_mode():
             return model.generate(**inputs, **opts)
 
-    out = common.with_decode_fallback("kyutai", lambda: generate(tuned), lambda: generate({}))
+    try:
+        out = common.with_decode_fallback("kyutai", lambda: generate(tuned), lambda: generate({}))
+    except Exception:
+        # Engine.transcribe (common.py) swallows the traceback when it falls back to CPU;
+        # print it here so the failing frame is visible in the log either way.
+        common.log("[kyutai] full traceback of the failing call:")
+        traceback.print_exc()
+        raise
     return processor.batch_decode(out, skip_special_tokens=True)[0].strip(), None
 
 

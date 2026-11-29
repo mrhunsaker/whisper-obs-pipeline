@@ -7,14 +7,14 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class EngineDef:
     tag: str
-    kind: str                 # "whispercpp" (external binary) or "python" (scripts/<script>)
+    kind: str                 # "python" (scripts/<script>)
     script: str = ""
     args: tuple = ()          # extra CLI args (the language is passed separately, default English)
     note: str = ""
+    supports_prompt: bool = True
 
 
 ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
-    EngineDef("whispercpp", "whispercpp", note="whisper.cpp, ggml large-v3 (needs --whisper-home)"),
     EngineDef("whisper", "python", "whisper_pipeline.py", (), "OpenAI Whisper large-v3, PyTorch"),
     EngineDef("qwen", "python", "qwen_pipeline.py", (), "Qwen3-ASR 1.7B"),
     EngineDef("granite", "python", "granite_pipeline.py", (),
@@ -23,17 +23,14 @@ ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
               ("--model-id", "ibm-granite/granite-speech-4.1-2b"),
               "IBM Granite Speech 4.1 2B"),
     EngineDef("parakeet", "python", "parakeet_pipeline.py", (),
-              "NVIDIA Parakeet TDT 0.6B v2 (English), ONNX, CPU"),
+              "NVIDIA Parakeet TDT 0.6B v2 (English), ONNX, CPU", False),
     EngineDef("kyutai", "python", "kyutai_pipeline.py", (),
-              "Kyutai STT 2.6B (English)"),
+              "Kyutai STT 2.6B (English)", False),
 ]}
 
 ALL_TAGS = list(ENGINES)
 
 # Prior used ONLY to break ties and as a fallback: roughly the order of English accuracy on the
 # Open ASR Leaderboard. It never overrides a clear majority.
-PRIORITY = ["granite41", "qwen", "granite", "parakeet", "kyutai", "whisper", "whispercpp"]
+PRIORITY = ["granite41", "qwen", "granite", "parakeet", "kyutai", "whisper"]
 
-# Shared decoding options (common.SHARED_OPTIONS) that whisper-cli can apply, see whispercpp_runner.build_args.
-WHISPERCPP_SUPPORTS = frozenset({"language", "temperature", "beam_size", "prompt", "threads",
-                                 "no_speech_threshold", "logprob_threshold", "compression_ratio_threshold"})

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run_all.py - the whole pipeline for a folder of recordings, in one command.
 
-    uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
+    uv run translate ~/Videos/recordings
 
 ("translate" is the command defined in pyproject.toml; "transcribe" is an alias, and
  `uv run run_all.py ...` or `python run_all.py ...` work too.)
@@ -9,11 +9,11 @@
 For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
 
   1. preprocess   split the audio tracks into <name>/audio/mic.wav + nvda.wav (16 kHz mono) and
-                  remux .mkv -> .mp4 for playback. Same steps as whisperCPPPipeline.sh. OBS
+                  remux .mkv -> .mp4 for playback. OBS
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
-                  its own sub folder <name>/<engine>/ :  whispercpp, whisper, qwen, granite,
-                  granite41, parakeet, kyutai (all of them by default).
+                  its own sub folder <name>/<engine>/ : whisper, qwen, granite, granite41,
+                  parakeet and kyutai (all of them by default).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
@@ -21,18 +21,17 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
 Configuration: a repo-root .env file (KEY=VALUE lines, '#' comments) is loaded before the
 arguments are parsed and supplies defaults for any option via WOP_<OPTION> (underscored,
 upper case): WOP_DEVICE, WOP_LANGUAGE, WOP_ENGINES, WOP_SKIP_ENGINES, WOP_PROMPT, WOP_JUDGE,
-WOP_TARGET_S, WOP_JOBS, WOP_WHISPER_HOME, WOP_MIN_CONF, ... Flags given on the command line
-still win. WHISPER_HOME is read as-is for backwards compatibility. Command-line flags always
-override .env.
+WOP_TARGET_S, WOP_JOBS, WOP_MIN_CONF, ... Flags given on the command line
+still win. Command-line flags always override .env.
 
 Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
---prompt vocabulary hint for engines that support one (whisper, whispercpp, qwen, granite).
+--prompt vocabulary hint for engines that support one (whisper, qwen, granite). Parakeet and
+Kyutai are never passed vocabulary hints.
 Override with --prompt; point elsewhere with --dictionary.
 
 Finished work is skipped on re-runs (use --force to redo). One engine failing never stops the rest.
 
 Examples
-    uv run run_all.py ~/Videos/recordings --whisper-home ~/whisper.cpp
     uv run translate ~/Videos/recordings --engines qwen,granite41,parakeet       # subset
     uv run translate ~/Videos/recordings --steps preprocess                      # only split audio
     uv run translate ~/Videos/recordings --steps fuse --judge qwen               # re-fuse with another judge
@@ -55,7 +54,6 @@ import common  # noqa: E402
 import engines as engine_registry  # noqa: E402
 import layout  # noqa: E402
 import preprocess  # noqa: E402
-import whispercpp_runner  # noqa: E402
 
 STEPS = ("preprocess", "transcribe", "compare", "fuse")
 
@@ -67,8 +65,7 @@ def log(*a) -> None:
 def load_env(path: Path = ROOT / ".env") -> None:
     """Load KEY=VALUE lines from .env into os.environ (existing environment wins).
 
-    Loaded BEFORE the arguments are parsed, so both WHISPER_HOME and the WOP_* option
-    defaults below pick the file's values up."""
+    Loaded before parsing so WOP_* option defaults are available to argparse."""
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -83,7 +80,7 @@ def apply_env_defaults(p: argparse.ArgumentParser, prefix: str = "WOP_") -> None
     """Let any option be defaulted from an environment variable WOP_<DEST>.
 
     WOP_ENGINES, WOP_DEVICE, WOP_LANGUAGE, WOP_PROMPT, WOP_JUDGE, WOP_TARGET_S, WOP_JOBS,
-    WOP_WHISPER_HOME, WOP_MIN_CONF, WOP_FORCE=1, ... Values are coerced with the option's
+    WOP_MIN_CONF, WOP_FORCE=1, ... Values are coerced with the option's
     own type; store-true flags accept 1/true/yes/on. Command-line flags still override."""
     for act in p._actions:
         if act.dest in ("help",):
@@ -134,14 +131,6 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--hsa-override", default=None, metavar="X.Y.Z", help="HSA_OVERRIDE_GFX_VERSION, e.g. 11.0.0")
     g.add_argument("--no-cpu-fallback", action="store_true")
 
-    g = p.add_argument_group("whisper.cpp")
-    g.add_argument("--whisper-home", type=Path, default=os.environ.get("WHISPER_HOME"),
-                   help="whisper.cpp directory (or set WHISPER_HOME). Without it the whispercpp engine is skipped")
-    g.add_argument("--whisper-model", default="ggml-large-v3.bin")
-    g.add_argument("--vad-model", type=Path, default=None, help="default: ggml-silero*.bin in whisper-home/models")
-    g.add_argument("--whisper-device", type=int, default=None, help="whisper.cpp GPU index (--device)")
-    g.add_argument("--whisper-no-gpu", action="store_true")
-
     common.add_decoding_args(p)
     p.set_defaults(language="en")
 
@@ -168,10 +157,12 @@ def device_flags(a) -> list[str]:
     return f
 
 
-def decode_flags(a) -> list[str]:
-    """The shared decoding options the user set, as CLI flags for the engine scripts."""
+def decode_flags(a, *, supports_prompt: bool = True) -> list[str]:
+    """The shared decoding options the user set, limited to options the engine accepts."""
     flags: list[str] = []
     for dest, flag in common.SHARED_OPTIONS.items():
+        if dest == "prompt" and not supports_prompt:
+            continue
         value = getattr(a, dest, None)
         if value is not None:
             flags += [flag, str(value)]
@@ -182,7 +173,7 @@ def python_engine_cmd(defn, a) -> list[str]:
     cmd = [sys.executable, str(SCRIPTS / defn.script), str(a.folder), "--tag", defn.tag,
            "--mic-track", str(a.mic_track), "--nvda-track", str(a.nvda_track),
            "--mic-label", a.mic_label, "--nvda-label", a.nvda_label, *defn.args, *device_flags(a),
-           *decode_flags(a)]
+           *decode_flags(a, supports_prompt=defn.supports_prompt)]
     if a.target_s is not None:
         cmd += ["--target-s", str(a.target_s)]
     if a.force:
@@ -204,49 +195,22 @@ def step_preprocess(a, files) -> list[str]:
     return res["failed"]
 
 
-def step_whispercpp(a, files) -> bool:
-    if a.whisper_home is None:
-        log("whispercpp: skipped (give --whisper-home or set WHISPER_HOME)")
-        return True
-    home = a.whisper_home.expanduser().resolve()
-    vad = a.vad_model or whispercpp_runner.find_vad_model(home)
-    if vad is None:
-        log("whispercpp: no VAD model found; silent stretches may produce hallucinated text. "
-            "Get one with: (cd whisper.cpp && ./models/download-vad-model.sh silero-v5.1.2)")
-    if a.dry_run:
-        for f in files:
-            log(f"whispercpp: would transcribe {f.name} -> {layout.engine_dir(f, 'whispercpp')}")
-        return True
-    cli, cli_args = whispercpp_runner.build_args(
-        home, a.whisper_model, common.language_code(a.language) or "en", vad,
-        a.whisper_no_gpu or a.device == "cpu", a.whisper_device, a.threads, a.beam_size, a.prompt or "",
-        a.temperature, a.no_speech_threshold, a.logprob_threshold, a.compression_ratio_threshold)
-    ok = True
-    for f in files:
-        try:
-            status = whispercpp_runner.transcribe_recording(f, cli, cli_args, a.mic_label, a.nvda_label, a.force)
-            log(f"whispercpp: {f.name}: {status}")
-        except Exception as e:  # noqa: BLE001
-            log(f"whispercpp: FAILED {f.name}: {e}")
-            ok = False
-    return ok
-
-
-def step_transcribe(a, files, tags) -> list[str]:
+def step_transcribe(a, files, tags, health=None) -> list[str]:
     log(f"== 2/4 transcribe: {', '.join(tags)}")
     failed = []
     for tag in tags:
         defn = engine_registry.ENGINES[tag]
         log(f"-- {tag}: {defn.note}")
         t0 = time.time()
+        exit_code = 1
         try:
-            if defn.kind == "whispercpp":
-                ok = step_whispercpp(a, files)
-            else:
-                ok = run_cmd(python_engine_cmd(defn, a), a.dry_run) == 0
+            exit_code = run_cmd(python_engine_cmd(defn, a), a.dry_run)
+            ok = exit_code == 0
         except Exception as e:  # noqa: BLE001
             log(f"{tag}: FAILED: {e}")
             ok = False
+        if health is not None:
+            health[tag] = {"exit_code": exit_code, "dry_run": a.dry_run}
         if not ok:
             failed.append(tag)
             log(f"-- {tag}: FAILED (continuing with the other engines)")
@@ -281,17 +245,45 @@ def step_fuse(a, tags) -> int:
     return run_cmd(cmd, a.dry_run)
 
 
-def summary(files) -> None:
+def has_engine_output(src, tag) -> bool:
+    marker = layout.engine_merged(src, tag, "txt")
+    return marker.is_file() and marker.stat().st_size > 0 and marker.stat().st_mtime >= src.stat().st_mtime
+
+
+def summary(files, tags=None, health=None) -> None:
     log("== summary")
     for f in files:
-        present = [t for t in engine_registry.ALL_TAGS if layout.engine_merged(f, t, "txt").is_file()]
+        present = [t for t in engine_registry.ALL_TAGS if has_engine_output(f, t)]
         fin = layout.final_txt(f)
         log(f"{f.name}: engines with output: {', '.join(present) or 'none'}"
             f" | final: {fin.name if fin.is_file() else 'not made'}")
 
+    if health:
+        log("engine health")
+        for tag in (tags or health):
+            if tag not in health:
+                continue
+            state = health[tag]
+            produced = sum(has_engine_output(f, tag) for f in files)
+            total = len(files)
+            if state["dry_run"]:
+                status = "PLANNED"
+            elif state["exit_code"] != 0:
+                status = "PARTIAL" if produced else "FAILED"
+            elif produced == total:
+                status = "OK"
+            elif produced:
+                status = "PARTIAL"
+            else:
+                status = "NO OUTPUT"
+            detail = f"{produced}/{total} recordings"
+            if state["exit_code"] != 0:
+                detail += f", exit code {state['exit_code']}"
+            log(f"  {tag}: {status} ({detail})")
+
 
 def main(argv=None) -> int:
-    load_env()  # before parsing, so WHISPER_HOME and WOP_* defaults apply
+    load_env()  # before parsing, so WOP_* defaults apply
     a = build_parser().parse_args(argv)
     a.folder = a.folder.expanduser().resolve()
     if not a.folder.is_dir():
@@ -312,8 +304,7 @@ def main(argv=None) -> int:
         log("--mic-track and --nvda-track must differ")
         return 2
 
-    # vocabulary hints for whisper.cpp (the Python engines apply .dictionary themselves in
-    # common.run; parakeet and kyutai have no prompt input and skip it)
+    # Resolve vocabulary once; python_engine_cmd only forwards it to engines that support prompts.
     if a.prompt is None:
         a.prompt = common.load_dictionary(a.dictionary)
 
@@ -325,16 +316,17 @@ def main(argv=None) -> int:
 
     t0 = time.time()
     failures: list[str] = []
+    engine_health = {}
     if "preprocess" in steps:
         failures += [f"preprocess:{n}" for n in step_preprocess(a, files)]
     if "transcribe" in steps:
-        failures += [f"engine:{t}" for t in step_transcribe(a, files, tags)]
+        failures += [f"engine:{t}" for t in step_transcribe(a, files, tags, engine_health)]
     if "compare" in steps and step_compare(a, tags) != 0:
         failures.append("compare")
     if "fuse" in steps and step_fuse(a, tags) != 0:
         failures.append("fuse")
 
-    summary(files)
+    summary(files, tags, engine_health)
     t = int(time.time() - t0)
     log(f"finished in {t // 60}m{t % 60:02d}s" + (f" with problems: {', '.join(failures)}" if failures else ""))
     return 1 if failures else 0
