@@ -1,7 +1,7 @@
 [project]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-description = "Transcribe OBS multitrack recordings with seven speech engines and fuse them into one labelled transcript"
+description = "Transcribe OBS multitrack recordings with six Python speech engines and fuse them into one labelled transcript"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
