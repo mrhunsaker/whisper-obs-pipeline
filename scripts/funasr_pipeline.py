@@ -18,7 +18,7 @@ def load(model_id, device, args):
     import torch
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
-    dtype = torch.bfloat16 if device == "cuda" else torch.float32
+    dtype = torch.float32
     processor = AutoProcessor.from_pretrained(
         model_id, revision=REVISION, trust_remote_code=False, token=False)
     model = AutoModelForSpeechSeq2Seq.from_pretrained(
@@ -42,7 +42,7 @@ def infer(bundle, wav, device, args):
             "audio_kwargs": {"sampling_rate": SR},
             "text_kwargs": {"padding": True},
         },
-    ).to(model.device, model.dtype)
+    ).to(model.device)
     opts = common.gen_kwargs(args)
     opts["max_new_tokens"] = args.max_new_tokens or 256
     with torch.inference_mode():

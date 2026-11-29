@@ -40,7 +40,7 @@ def infer(bundle, wav, device, args):
         target_language=language,
         punctuation=True,
         return_tensors="pt",
-    ).to(model.device, model.dtype)
+    ).to(model.device)
     opts = {"max_new_tokens": args.max_new_tokens or 256}
     with torch.inference_mode():
         generated = model.generate(**inputs, **opts)
