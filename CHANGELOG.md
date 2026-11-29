@@ -9,23 +9,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
-- Six default ASR engines: OpenAI Whisper large-v3, Qwen3-ASR 1.7B, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2 and Kyutai STT 2.6B English.
+- Nine default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, Microsoft VibeVoice-ASR, NVIDIA Nemotron 3.5 ASR and NVIDIA Canary-1B-v2.
 - Optional `distil` engine using Distil-Whisper large-v3. It is English-only, shares Whisper's initial-prompt vocabulary support, and is excluded from the default vote because it is a distilled Whisper-family sibling.
-- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Qwen uses contextual text, and Granite uses a keyword list; Parakeet and Kyutai do not accept vocabulary hints.
+- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Fun-ASR uses context and keywords, VibeVoice uses context, and Granite uses a keyword list; Parakeet, Kyutai, Nemotron and Canary do not accept vocabulary hints.
 - One shared set of decoding options on the Python engines and `translate`: `--language`, `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--no-speech-threshold`, `--logprob-threshold` and `--compression-ratio-threshold`. Each engine maps supported options to its native interface and reports unsupported options.
 - Per-track agreement fusion with a constrained LLM tie-breaker, an auditable decision JSON, comparison reports, ROCm detection and CPU fallback.
 - MkDocs documentation covering installation, usage, model runtimes, codebase internals, fusion, outputs, configuration, troubleshooting and development.
 
 ### Changed
 
-- The default `translate` engine set is the six core models. `--engines all` includes optional Distil-Whisper; `--engines distil` runs it by itself.
+- The default `translate` engine set is the nine core models. `--engines all` includes optional Distil-Whisper; `--engines distil` runs it by itself. The legacy Qwen wrapper remains on disk but is no longer registered or installed as a dependency.
 - ASR engines run sequentially in separate subprocesses so each can release GPU memory before the next model loads.
 - Outputs are stored under `<recording>/<engine>/`, with extracted audio under `<recording>/audio/`; final TXT/SRT deliverables sit beside the source recording.
 - The original whisper.cpp Bash pipeline remains a separate standalone application and is not part of the Python `translate` registry.
 
 ### Removed
 
-- The Nemotron pipeline from the shared environment because its supported Transformers integration requires a newer major/minor release than the pinned `transformers==4.57.6` environment.
+
 
 ## [0.1.0] - 2026-10-24
 

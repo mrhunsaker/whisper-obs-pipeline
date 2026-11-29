@@ -1,4 +1,4 @@
-"""Shared plumbing for the model scripts (qwen / granite / whisper / parakeet / kyutai).
+"""Shared plumbing for the model scripts (Whisper, Granite, Fun-ASR, VibeVoice, Nemotron, Canary, etc.).
 
 Input   : OBS multitrack recordings. Audio stream 0 is the playback MIX and is never decoded
           or transcribed; stream 1 = mic, stream 2 = screen reader by default (the numbering of
@@ -17,8 +17,8 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt vocabulary hint for engines that support one (whisper, distil, qwen,
-          granite). Parakeet and Kyutai have no prompt input and skip it. Override with
+          --prompt vocabulary hint for engines that support one (whisper, distil, funasr,
+          vibevoice, granite). Parakeet, Kyutai, Nemotron and Canary skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ def log(*a: Any) -> None:
 # --------------------------------------------------------------------------- #
 @dataclass
 class ModelSpec:
-    key: str                  # "qwen", "granite", "whisper", "parakeet"
+    key: str                  # engine registry key
     default_model_id: str
     default_chunk_s: float    # hard per-call limit of the model
     load: Callable[[str, str, argparse.Namespace], Any]
@@ -145,7 +145,7 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
         "decoding (shared by every engine; each maps these to its own native terms, "
         "and reports any option it has no equivalent for)")
     g.add_argument("--language", default=None,
-                   help="spoken language as a code (en) or name (English); 'auto' lets Whisper and Qwen detect it. "
+                   help="spoken language as a code (en) or name (English); 'auto' lets compatible processors detect it. "
                         "Default: en")
     g.add_argument("--temperature", type=float, default=None,
                    help="sampling temperature; 0 = deterministic greedy decoding. Default: the engine's own")
@@ -153,7 +153,7 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
                    help="beam-search width; 1 = greedy. Default: the engine's own")
     g.add_argument("--prompt", default=None,
                    help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
-                        "not an instruction. Whisper: initial prompt; Qwen: context; Granite: keyword list. "
+                        "not an instruction. Whisper: initial prompt; Fun-ASR: context and keywords; VibeVoice: context; Granite: keyword list. "
                         "Default: the terms of .dictionary in the repo root, when that file exists")
     g.add_argument("--dictionary", default=str(DEFAULT_DICTIONARY),
                    help=f"vocabulary file, one term per line, '#' comments (default {DEFAULT_DICTIONARY}); "

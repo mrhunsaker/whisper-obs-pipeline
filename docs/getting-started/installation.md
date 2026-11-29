@@ -1,6 +1,6 @@
 # Installation
 
-This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the six Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
+This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the nine core Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
 
 ## Requirements
 
@@ -61,9 +61,9 @@ cd whisper-obs-pipeline
 uv sync
 ```
 
-`uv sync` creates the project environment and installs the pinned dependencies from `uv.lock`. The project uses a ROCm-specific PyTorch package index for `torch`, `torchaudio` and `pytorch-triton-rocm`; installing a generic PyPI build can silently remove AMD GPU support.
+`uv sync` creates the project environment and resolves the dependencies declared in `pyproject.toml`; it refreshes `uv.lock` when the declared constraints change. After a lock refresh is committed, `uv sync --locked` can be used for a strict reproducible install. The project uses a ROCm-specific PyTorch package index for `torch`, `torchaudio` and `pytorch-triton-rocm`; installing a generic PyPI build can silently remove AMD GPU support.
 
-The dependency set also pins compatible versions of Transformers and Accelerate, and installs the Qwen ASR and ONNX ASR runtimes. Do not casually upgrade Transformers, PyTorch or NeMo-related packages independently: model wrappers share one environment and compatibility is deliberate.
+The dependency set requires Transformers 5.24.1 or later, Accelerate, librosa and the ONNX ASR runtime. Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`. Do not independently replace the ROCm PyTorch packages.
 
 ## Verify the PyTorch / ROCm installation
 

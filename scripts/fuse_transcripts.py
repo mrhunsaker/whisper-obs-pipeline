@@ -27,7 +27,7 @@ HOW THE TRUTH IS DECIDED (agreement first, LLM only to break real ties)
          write anything new: it can only pick one of the readings, scored from its next-token
          probabilities over the option letters, averaged over two option orders to cancel
          position bias. If it is not confident (< --min-conf) the plurality reading wins, ties
-         broken by an accuracy prior (granite41 > qwen > ... > whisper.cpp).
+         broken by an accuracy prior (granite41 > granite > ... > whisper.cpp).
   5. Punctuation and capitalisation come from the engine that formats best; segment timing comes
      from the engine with the finest segments.
 """

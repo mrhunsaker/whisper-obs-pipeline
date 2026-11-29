@@ -8,7 +8,7 @@ The main application is `run_all.py`, installed as `translate`. It coordinates f
 flowchart TD
   A[Input media folder] --> B[Discover supported files]
   B --> C[Preprocess: extract mic and NVDA WAVs]
-  C --> D[Run six ASR engines sequentially]
+  C --> D[Run nine ASR engines sequentially]
   D --> E[Compare: reference scores or disagreement]
   D --> F[Fuse: align, vote, optional LLM judge]
   E --> G[compare.md / compare.json]
@@ -36,11 +36,11 @@ uv run translate DIR --steps preprocess
 
 ## Stage 2 — transcription
 
-The orchestrator gets engine definitions from `scripts/engines.py`. The six registered tags are:
+The orchestrator gets engine definitions from `scripts/engines.py`. The nine core registered tags are:
 
-`whisper`, `qwen`, `granite`, `granite41`, `parakeet`, `kyutai`.
+`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `vibevoice`, `nemotron`, `canary`.
 
-Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/qwen/`.
+Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/funasr/`.
 
 The wrappers share `scripts/common.py`:
 

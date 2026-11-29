@@ -11,7 +11,7 @@ This project is designed for software demonstrations in which a person speaks wh
 [MRH] I will change the first option.
 ```
 
-The Python application registers seven speech-recognition engines: six core engines run by default, with optional Distil-Whisper available for an additional English-only Whisper-family comparison. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
+The Python application registers ten speech-recognition engines: nine core engines run by default, with optional Distil-Whisper available for an additional English-only Whisper-family comparison. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
 ## Start here
 
@@ -34,19 +34,22 @@ The Python application registers seven speech-recognition engines: six core engi
 
 The default OBS mapping is zero-based: stream 0 is the playback mix and is not decoded; stream 1 is the microphone; stream 2 is desktop/screen-reader audio. If your recording has a different layout, change `--mic-track` and `--nvda-track`.
 
-## The six default Python ASR engines
+## The nine default Python ASR engines
 
 | Output tag | Model | Runtime | GPU support in this project |
 |---|---|---|---|
 | `whisper` | OpenAI Whisper large-v3 | Transformers + PyTorch | ROCm GPU, CPU fallback |
-| `qwen` | Qwen3-ASR 1.7B | `qwen-asr` Transformers backend | ROCm GPU, CPU fallback |
 | `granite` | IBM Granite Speech 5.0 2B | Transformers | ROCm GPU, CPU fallback |
+| `funasr` | Fun-ASR-Nano 0.8B | Transformers 5.17+ | GPU not validated; CPU fallback |
+| `vibevoice` | Microsoft VibeVoice-ASR | Transformers 5.3+ | ROCm/CPU (not model-tested) |
+| `nemotron` | NVIDIA Nemotron 3.5 ASR 0.6B | Transformers 5.13+ | ROCm/CPU (not model-tested) |
+| `canary` | NVIDIA Canary-1B-v2 | Transformers 5.24+ | CPU fallback; ROCm not validated |
 | `granite41` | IBM Granite Speech 4.1 2B | Transformers | ROCm GPU, CPU fallback |
 | `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
 | `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `distil` (optional) | Distil-Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback |
 
-These are the six default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all seven registered engines with `--engines all`. The original whisper.cpp implementation is not a seventh Python engine; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the nine default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all ten registered engines with `--engines all`. The legacy `scripts/qwen_pipeline.py` file remains in the repository but Qwen is not registered or invoked by `translate`. The original whisper.cpp implementation is not one of the ten registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 
