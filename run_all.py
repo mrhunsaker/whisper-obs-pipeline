@@ -278,7 +278,7 @@ def summary(files, tags=None, health=None) -> None:
 
 
 def main(argv=None) -> int:
-    load_env()  # before parsing, so WHISPER_HOME and WOP_* defaults apply
+    load_env()  # before parsing, so WOP_* defaults apply
     a = build_parser().parse_args(argv)
     a.folder = a.folder.expanduser().resolve()
     if not a.folder.is_dir():
