@@ -13,7 +13,7 @@ scripts/
     layout.py                  where every file goes
     textnorm.py                word normalisation shared by compare and fuse
     preprocess.py              audio splitting and MP4 remux (port of the shell script's steps)
-    whispercpp_runner.py       the whisper.cpp stage
+    whispercpp_runner.py       retained helper; not in the current translate engine registry
     qwen_pipeline.py, granite_pipeline.py, whisper_pipeline.py,
     parakeet_pipeline.py, kyutai_pipeline.py      one script per engine family
     compare_models.py          engine comparison
@@ -62,7 +62,7 @@ The Python test builds a synthetic OBS-style recording with ffmpeg (three audio 
 - comparison with and without a reference,
 - every engine script accepts every shared option, and each maps it to its own native term,
 - the `translate` defaults (all engines, Granite judge, English) and option passthrough,
-- the whisper.cpp stage through a fake `whisper-cli`,
+- the standalone shell script's transcript merge behavior,
 - the whole pipeline end to end, in real subprocesses, with stub engines.
 
 What the tests **cannot** cover is the loading and inference code of the real models, because that needs the models. If you change an engine script, run it once on a short real recording and say so in your pull request.

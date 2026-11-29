@@ -78,9 +78,9 @@ Defines the six engine tags used by `translate`, their script filenames, any fix
 
 Converts transcript segments into comparable word units while retaining the original surface spelling and the source segment index. It normalizes case and punctuation, joins hyphenated forms, maps a small set of spelling variants, and spells out numbers from 0 through 99. The normalized token is used for alignment and voting; the original token is retained for final display.
 
-### `scripts/whispercpp_runner.py` — optional whisper.cpp adapter
+### `scripts/whispercpp_runner.py` — legacy whisper.cpp helper
 
-Provides the Python-side command construction and execution integration for whisper.cpp where used by the shell-compatible workflow. It handles whisper.cpp-specific executable/model/VAD options and maps shared decoding settings to CLI flags. The standalone shell script remains separately usable.
+Contains Python helpers for constructing and running `whisper-cli` commands and writing results in the engine output layout. It is **not wired into the current `run_all.py` orchestrator or the six-engine registry**. The active standalone workflow is `scripts/whisperCPPPipeline.sh`; the Python `translate` command does not invoke whisper.cpp. Treat this module as retained/legacy code unless a future change explicitly integrates it.
 
 ## ASR wrapper scripts
 
