@@ -16,6 +16,10 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
           transcribed (no hallucinated text, no wasted GPU time).
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
+Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
+          --prompt vocabulary hint for engines that support one (whisper, whispercpp, qwen,
+          granite). Parakeet and Kyutai have no prompt input and skip it. Override with
+          --prompt; point somewhere else with --dictionary.
 """
 from __future__ import annotations
 
@@ -41,6 +45,8 @@ import preprocess
 SR = 16000  # every model here wants 16 kHz mono
 ANNOTATION = re.compile(r"^\s*[\[\(].*[\]\)]\s*$")  # "[BLANK_AUDIO]", "(music)", ...
 KINDS = ("mic", "nvda")  # file-name tags, identical to the shell script
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DICTIONARY = REPO_ROOT / ".dictionary"
 
 
 def log(*a: Any) -> None:
@@ -147,7 +153,11 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
                    help="beam-search width; 1 = greedy. Default: the engine's own")
     g.add_argument("--prompt", default=None,
                    help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
-                        "not an instruction. Whisper: initial prompt; Qwen: context; Granite: keyword list")
+                        "not an instruction. Whisper: initial prompt; Qwen: context; Granite: keyword list. "
+                        "Default: the terms of .dictionary in the repo root, when that file exists")
+    g.add_argument("--dictionary", default=str(DEFAULT_DICTIONARY),
+                   help=f"vocabulary file, one term per line, '#' comments (default {DEFAULT_DICTIONARY}); "
+                        "its terms are used as --prompt when --prompt is not given")
     g.add_argument("--max-new-tokens", type=int, default=None,
                    help="upper bound on generated tokens per chunk")
     g.add_argument("--threads", type=int, default=None,
@@ -200,6 +210,42 @@ def gen_kwargs(args: argparse.Namespace) -> dict:
     if getattr(args, "beam_size", None):
         kw["num_beams"] = args.beam_size
     return kw
+
+
+# --------------------------------------------------------------------------- #
+# Vocabulary dictionary (.dictionary)
+# --------------------------------------------------------------------------- #
+def load_dictionary(path: Optional[str | Path]) -> Optional[str]:
+    """Read a vocabulary file (one term per line, '#' comments) into a single hint string.
+
+    Returns None when the file is missing or has no terms."""
+    if not path:
+        return None
+    p = Path(path).expanduser()
+    if not p.is_file():
+        return None
+    terms = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            terms.append(line)
+    return ", ".join(terms) or None
+
+
+def apply_dictionary(args: argparse.Namespace, spec: Optional[ModelSpec] = None) -> None:
+    """Fill --prompt from --dictionary when the user gave no prompt and the engine can use one.
+
+    Engines without a prompt input (parakeet, kyutai) skip the dictionary entirely, so they do
+    not spam "ignored" notices on every run."""
+    if getattr(args, "prompt", None) is not None:
+        return
+    if spec is not None and "prompt" not in spec.supports:
+        return
+    text = load_dictionary(getattr(args, "dictionary", None) or DEFAULT_DICTIONARY)
+    if text:
+        args.prompt = text
+        src = Path(str(getattr(args, "dictionary", "") or DEFAULT_DICTIONARY)).name
+        notice(f"vocabulary hints loaded from {src}: {text}")
 
 
 _ONCE: set = set()
@@ -535,6 +581,7 @@ def run(spec: ModelSpec, argv: Optional[list[str]] = None) -> None:
     args = build_parser(spec).parse_args(argv)
     if args.language is None:
         args.language = "en"  # every recording is English; --language auto opts out
+    apply_dictionary(args, spec)
     configure_env(args)
     if args.mic_track == args.nvda_track or min(args.mic_track, args.nvda_track) < 0:
         sys.exit("--mic-track and --nvda-track must be different non-negative integers")

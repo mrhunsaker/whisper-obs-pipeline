@@ -1,0 +1,310 @@
+# Vocabulary hints for the engines that accept a prompt (whisper, whisper.cpp, qwen, granite).
+# Screen readers and assistive technology
+NVDA
+JAWS
+Orca
+Narrator
+VoiceOver
+ZoomText
+Fusion
+SuperNova
+BRLTTY
+TalkBack
+screen reader
+refreshable braille display
+six-key entry
+six-dot braille
+eight-dot braille
+computer braille
+ASCII braille
+North American Braille Computer Code
+NABCC
+# Braille, standards, and transcription tools
+Nemeth
+ODT
+DOCX
+LaTEX
+markdown
+XML
+ASCII
+BrailleBlaster
+braille
+braille transcription
+braille translation
+back-translation
+braille display
+BRF
+BRL
+PEF
+Portable Embosser Format
+BBX
+BBZ
+NIMAS
+NISO Z39.86
+DAISY
+EPUB
+UEB
+Unified English Braille
+EBAE
+English Braille American Edition
+Nemeth
+Nemeth Braille
+Nemeth Code
+BANA
+Braille Authority of North America
+ICEB
+International Council on English Braille
+grade 1 braille
+grade 2 braille
+uncontracted
+contracted
+contraction
+shortform
+wordsign
+groupsign
+dot locator
+typeform indicator
+capitalization indicator
+italic indicator
+bold indicator
+embosser
+ViewPlus
+Index Braille
+Braillo
+Romeo
+Juliet
+Tiger
+tactile graphics
+TactileView
+Perkins Brailler
+slate and stylus
+interpoint
+single-sided
+Liblouis
+Duxbury
+DBT
+Braille2000
+Tiger Software Suite
+TSS
+SendToBraille
+Pandoc
+APH
+American Printing House for the Blind
+Heading
+Header
+List
+Indent
+Levels 
+# BrailleBlaster UI, workflow, and features
+Braille View
+Print View
+Breadcrumbs
+Style Pane
+Styles
+Spatial Math
+Spatial Math Editor
+Equation Editor
+Math Hub
+ASCII Math
+AsciiMath
+Image Describer
+Tactile Graphics
+Page Numbering
+print page number
+braille page number
+running head
+Guide Dots
+Cell 5 Heading
+Cell 7 Heading
+Centered Heading
+Body Text
+Boxed Text
+Transcriber's Note
+transcriber's note indicators
+TN
+bulleted list
+numbered list
+nested list
+table editor
+stairstep table
+linear table
+listed table
+emphasize
+italics
+bold
+underline
+script
+find and replace
+spell check
+emboss
+print preview
+BRF export
+UTD
+Unified Tactile Document
+UTDML
+
+# Math and Nemeth / UEB Math terminology
+LaTeX
+MathML
+MathJax
+KaTeX
+MathType
+EquatIO
+MathSpeak
+ClearSpeak
+Wolfram
+Wolfram Alpha
+Mathematica
+Desmos
+GeoGebra
+equation
+expression
+inequality
+fraction
+simple fraction
+complex fraction
+hypercomplex fraction
+mixed number
+numerator
+denominator
+superscript
+subscript
+baseline
+multipurpose indicator
+numeric indicator
+letter indicator
+English letter indicator
+ELI
+punctuation indicator
+termination indicator
+Nemeth switch indicator
+opening Nemeth indicator
+closing Nemeth indicator
+single-word switch indicator
+radical
+square root
+cube root
+nth root
+index of a radical
+vinculum
+integral
+definite integral
+indefinite integral
+double integral
+triple integral
+contour integral
+derivative
+partial derivative
+differential
+limit
+summation
+sigma
+pi product
+factorial
+exponent
+logarithm
+natural log
+ln
+sine
+cosine
+tangent
+secant
+cosecant
+cotangent
+arcsine
+arccosine
+arctangent
+hyperbolic
+matrix
+determinant
+vector
+scalar
+dot product
+cross product
+tensor
+set notation
+union
+intersection
+subset
+superset
+element of
+empty set
+null set
+infinity
+proportional to
+approximately equal
+not equal
+less than or equal to
+greater than or equal to
+plus or minus
+minus or plus
+congruent
+similar to
+therefore
+because
+for all
+there exists
+prime
+double prime
+tilde
+hat
+bar
+overbar
+underbar
+arrow
+vector arrow
+angle
+triangle
+perpendicular
+parallel
+degree
+minute
+second
+Greek letters
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+rho
+tau
+upsilon
+phi
+chi
+psi
+omega
+spatial arrangement
+vertical addition
+vertical subtraction
+vertical multiplication
+long division
+synthetic division
+number line
+Cartesian plane
+coordinate grid
+ordered pair
+polynomial
+quadratic formula
+binomial
+monomial
+coefficient
+variable
+constant
+function
+domain
+range
+asymptote
+number line
+spatial math
+breadcrumbs

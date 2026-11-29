@@ -18,6 +18,17 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
 
+Configuration: a repo-root .env file (KEY=VALUE lines, '#' comments) is loaded before the
+arguments are parsed and supplies defaults for any option via WOP_<OPTION> (underscored,
+upper case): WOP_DEVICE, WOP_LANGUAGE, WOP_ENGINES, WOP_SKIP_ENGINES, WOP_PROMPT, WOP_JUDGE,
+WOP_TARGET_S, WOP_JOBS, WOP_WHISPER_HOME, WOP_MIN_CONF, ... Flags given on the command line
+still win. WHISPER_HOME is read as-is for backwards compatibility. Command-line flags always
+override .env.
+
+Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
+--prompt vocabulary hint for engines that support one (whisper, whispercpp, qwen, granite).
+Override with --prompt; point elsewhere with --dictionary.
+
 Finished work is skipped on re-runs (use --force to redo). One engine failing never stops the rest.
 
 Examples
@@ -51,6 +62,45 @@ STEPS = ("preprocess", "transcribe", "compare", "fuse")
 
 def log(*a) -> None:
     print("[run_all]", *a, flush=True)
+
+
+def load_env(path: Path = ROOT / ".env") -> None:
+    """Load KEY=VALUE lines from .env into os.environ (existing environment wins).
+
+    Loaded BEFORE the arguments are parsed, so both WHISPER_HOME and the WOP_* option
+    defaults below pick the file's values up."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip())
+
+
+def apply_env_defaults(p: argparse.ArgumentParser, prefix: str = "WOP_") -> None:
+    """Let any option be defaulted from an environment variable WOP_<DEST>.
+
+    WOP_ENGINES, WOP_DEVICE, WOP_LANGUAGE, WOP_PROMPT, WOP_JUDGE, WOP_TARGET_S, WOP_JOBS,
+    WOP_WHISPER_HOME, WOP_MIN_CONF, WOP_FORCE=1, ... Values are coerced with the option's
+    own type; store-true flags accept 1/true/yes/on. Command-line flags still override."""
+    for act in p._actions:
+        if act.dest in ("help",):
+            continue
+        raw = os.environ.get(prefix + act.dest.upper())
+        if raw is None or raw == "":
+            continue
+        try:
+            if getattr(act, "nargs", None) == 0:  # store_true / store_false
+                if raw.strip().lower() in ("1", "true", "yes", "on"):
+                    act.default = act.const
+            elif act.type is not None:
+                act.default = act.type(raw)
+            else:
+                act.default = raw
+        except (ValueError, TypeError):
+            log(f"ignoring {prefix}{act.dest.upper()}={raw!r}: not a valid value for --{act.dest.replace('_', '-')}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--no-llm", action="store_true", help="fuse by majority/priority only")
     g.add_argument("--judge-all", action="store_true", help="let the LLM review every disagreement, not just ties")
     g.add_argument("--min-conf", type=float, default=0.5)
+
+    apply_env_defaults(p)  # last: env defaults may override the argparse defaults above
     return p
 
 
@@ -239,6 +291,7 @@ def summary(files) -> None:
 
 
 def main(argv=None) -> int:
+    load_env()  # before parsing, so WHISPER_HOME and WOP_* defaults apply
     a = build_parser().parse_args(argv)
     a.folder = a.folder.expanduser().resolve()
     if not a.folder.is_dir():
@@ -258,6 +311,11 @@ def main(argv=None) -> int:
     if a.mic_track == a.nvda_track:
         log("--mic-track and --nvda-track must differ")
         return 2
+
+    # vocabulary hints for whisper.cpp (the Python engines apply .dictionary themselves in
+    # common.run; parakeet and kyutai have no prompt input and skip it)
+    if a.prompt is None:
+        a.prompt = common.load_dictionary(a.dictionary)
 
     files = layout.list_media(a.folder)
     if not files:
