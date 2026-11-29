@@ -29,6 +29,13 @@ ENGINE_SCRIPTS = [
 GROUP_TITLES = {"positional arguments": "Arguments", "options": "Options"}
 DEFAULT_TEXT = {"jobs": "up to 4 (CPU count)"}
 
+# whisper.cpp is maintained by the shell-pipeline integration, not the Python engine
+# registry. Keep its shared-option capabilities here for the generated comparison table.
+WHISPERCPP_SUPPORTS = frozenset({
+    "language", "temperature", "beam_size", "prompt", "threads",
+    "no_speech_threshold", "logprob_threshold", "compression_ratio_threshold",
+})
+
 
 def esc(text: str) -> str:
     return " ".join(str(text).split()).replace("|", "\\|")
@@ -98,7 +105,7 @@ def build() -> str:
                 "|---|---|" + "---|" * len(ENGINE_SCRIPTS)]
     specs = [importlib.import_module(m).SPEC for m, _ in ENGINE_SCRIPTS]
     for dest, flag in common.SHARED_OPTIONS.items():
-        cells = ["yes" if dest in engines_mod.WHISPERCPP_SUPPORTS else "ignored"]
+        cells = ["yes" if dest in WHISPERCPP_SUPPORTS else "ignored"]
         for sp in specs:
             if dest in sp.supports:
                 cells.append("yes")
