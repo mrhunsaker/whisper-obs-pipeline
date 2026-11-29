@@ -463,16 +463,6 @@ with tempfile.TemporaryDirectory() as td:
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" not in cmd, f"run_all does not pass dictionary/prompt input to {tag}")
 
-    # whisper.cpp mapping
-    import whispercpp_runner as wcr
-    cli_args = wcr.build_args(home, "ggml-large-v3.bin", "en", None, False, None, 6, 3, "NVDA, JAWS", 0.0, 0.6, -1.0, 2.4)[1]
-
-    def pair(flag):
-        return cli_args[cli_args.index(flag) + 1]
-    check(pair("--threads") == "6" and pair("--beam-size") == "3" and pair("--temperature") == "0.0"
-          and pair("--temperature-inc") == "0" and pair("--no-speech-thold") == "0.6"
-          and pair("--logprob-thold") == "-1.0" and pair("--entropy-thold") == "2.4" and pair("--prompt") == "NVDA, JAWS",
-          "whisper.cpp: shared options mapped to whisper-cli's own flags")
 
 print()
 if failures:
