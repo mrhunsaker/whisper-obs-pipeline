@@ -232,8 +232,9 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         width = 88
         use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
         if use_color:
-            sys.stdout.write(ANSI_YELLOW)
-            sys.stdout.flush()
+            for stream in (sys.stdout, sys.stderr):
+                stream.write(ANSI_YELLOW)
+                stream.flush()
         log("=" * width)
         log(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}")
         log("=" * width)
@@ -255,8 +256,9 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
             log(f"ENGINE RESULT | {tag} | OK | {elapsed}s")
         log("-" * width)
         if use_color:
-            sys.stdout.write(ANSI_RESET)
-            sys.stdout.flush()
+            for stream in (sys.stdout, sys.stderr):
+                stream.write(ANSI_RESET)
+                stream.flush()
         if not ok and a.stop_on_error:
             break
     return failed
