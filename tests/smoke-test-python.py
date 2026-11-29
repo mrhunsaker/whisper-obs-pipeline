@@ -363,6 +363,7 @@ with tempfile.TemporaryDirectory() as td:
 
     # GPU fallback is reserved for hardware/runtime failures, not deterministic input errors.
     check(not common.is_device_error(ValueError("decoder prompt exceeds context"))
+          and not common.is_device_error(ValueError("CUDA error in invalid configuration"))
           and common.is_device_error(RuntimeError("HIP error: invalid device function")),
           "device-error classifier separates configuration failures from ROCm failures")
     class InvalidInputSpec:
