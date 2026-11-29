@@ -483,8 +483,8 @@ with tempfile.TemporaryDirectory() as td:
     # run_all: defaults and passthrough
     pa = run_all.build_parser()
     d = pa.parse_args([str(folder)])
-    check(pa.prog == "translate" and d.engines == "all" and d.judge == "granite" and d.language == "en",
-          "run_all defaults: all engines, granite judge, English, prog 'translate'")
+    check(pa.prog == "translate" and d.engines == "default" and d.judge == "granite" and d.language == "en",
+          "run_all defaults: core engines, granite judge, English, prog 'translate'")
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",
           "fuse default judge is Granite 4.0 micro")
     a = pa.parse_args([str(folder), "--temperature", "0", "--beam-size", "2", "--prompt", "NVDA", "--threads", "3", "--seed", "5"])
