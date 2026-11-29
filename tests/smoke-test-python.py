@@ -497,7 +497,7 @@ with tempfile.TemporaryDirectory() as td:
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",
           "fuse default judge is Granite 4.0 micro")
     a = pa.parse_args([str(folder), "--temperature", "0", "--beam-size", "2", "--prompt", "NVDA", "--threads", "3", "--seed", "5"])
-    cmd = run_all.python_engine_cmd(engines.ENGINES["vibevoice"], a)
+    cmd = run_all.python_engine_cmd(engines.ENGINES["granite"], a)
     for flag, val in (("--temperature", "0.0"), ("--beam-size", "2"), ("--prompt", "NVDA"), ("--threads", "3"),
                       ("--seed", "5"), ("--language", "en")):
         check(flag in cmd and cmd[cmd.index(flag) + 1] == val, f"run_all passes {flag} {val} to prompt-capable engines")
