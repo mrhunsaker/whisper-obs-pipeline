@@ -28,6 +28,23 @@ from common import SR, ModelSpec, run
 
 SUPPORTS = frozenset({"language", "temperature", "beam_size", "prompt", "max_new_tokens", "threads", "seed",
                       "no_speech_threshold", "logprob_threshold", "compression_ratio_threshold"})
+# Whisper reserves decoder context for generated text; keep the initial prompt to half
+# of max_target_positions so it cannot consume the model's entire 448-token context.
+MAX_PROMPT_TOKENS = 224
+
+
+def build_prompt_ids(tokenizer, prompt: str | None, max_tokens: int = MAX_PROMPT_TOKENS):
+    """Build a bounded Whisper initial prompt, retaining its leading special/prompt tokens."""
+    if not prompt:
+        return None
+    prompt_ids = tokenizer.get_prompt_ids(prompt, return_tensors="pt")
+    token_count = int(prompt_ids.shape[-1])
+    if token_count > max_tokens:
+        common.notice(
+            f"[whisper] vocabulary prompt has {token_count} tokens; truncating to "
+            f"{max_tokens} to fit Whisper's decoder context")
+        prompt_ids = prompt_ids[..., :max_tokens]
+    return prompt_ids
 
 
 def extra(p):
@@ -52,8 +69,7 @@ def load(model_id, device, args):
         torch_dtype=dtype,
         device="cuda:0" if on_gpu else "cpu",
     )
-    pipe._prompt_ids = (pipe.tokenizer.get_prompt_ids(args.prompt, return_tensors="pt")
-                        if args.prompt else None)
+    pipe._prompt_ids = build_prompt_ids(pipe.tokenizer, args.prompt)
     return pipe
 
 
