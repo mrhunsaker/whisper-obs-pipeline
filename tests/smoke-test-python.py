@@ -271,6 +271,13 @@ with tempfile.TemporaryDirectory() as td:
     check(rc == 0, "run_all: full pipeline exit code 0")
     check(any("stub_a: OK (1/1 recordings)" in line for line in run_all_messages),
           "run_all: summary reports per-engine health and output coverage")
+    check(any("ENGINE 1/4 | STUB_A | stub" in line for line in run_all_messages)
+          and any("ENGINE RESULT | stub_a | OK" in line for line in run_all_messages)
+          and any(line == "=" * 88 for line in run_all_messages),
+          "run_all: transcription engines have clear start/end separators and result lines")
+    compact = run_all.format_command(["python", "engine.py", "--prompt", "a very long vocabulary list"])
+    check("--prompt <dictionary omitted: 29 characters>" in compact and "a very long vocabulary list" not in compact,
+          "run_all: command logging redacts long dictionary prompt text")
     for t in stubs:
         check(layout.engine_merged(mkv, t, "txt").is_file(), f"run_all produced <name>/{t}/")
     final = layout.final_txt(mkv).read_text()
@@ -323,8 +330,10 @@ with tempfile.TemporaryDirectory() as td:
             self.moved = False
 
         def to(self, device, dtype=None):
+            self.to_args = (device, dtype)
             moved = Batch(self._keys)
             moved.moved = True
+            moved.to_args = self.to_args
             return moved
 
         def keys(self):
@@ -346,6 +355,8 @@ with tempfile.TemporaryDirectory() as td:
     prepared = ky.prepare_inputs(processor, [0.1, 0.2], Model())
     check(processor.kwargs == {"audio": [0.1, 0.2]} and prepared.moved,
           "kyutai: audio is passed by keyword and moved BatchFeature is retained")
+    check(prepared.to_args == ("cpu", None),
+          "kyutai: processor codec inputs retain native float32 dtype instead of being cast to bfloat16")
     try:
         ky.prepare_inputs(lambda **kwargs: Batch({"attention_mask"}), [0.1], Model())
         check(False, "kyutai: missing input_values is rejected before generate")
