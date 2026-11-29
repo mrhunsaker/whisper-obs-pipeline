@@ -245,10 +245,15 @@ def step_fuse(a, tags) -> int:
     return run_cmd(cmd, a.dry_run)
 
 
+def has_engine_output(src, tag) -> bool:
+    marker = layout.engine_merged(src, tag, "txt")
+    return marker.is_file() and marker.stat().st_size > 0 and marker.stat().st_mtime >= src.stat().st_mtime
+
+
 def summary(files, tags=None, health=None) -> None:
     log("== summary")
     for f in files:
-        present = [t for t in engine_registry.ALL_TAGS if layout.engine_merged(f, t, "txt").is_file()]
+        present = [t for t in engine_registry.ALL_TAGS if has_engine_output(f, t)]
         fin = layout.final_txt(f)
         log(f"{f.name}: engines with output: {', '.join(present) or 'none'}"
             f" | final: {fin.name if fin.is_file() else 'not made'}")
@@ -259,7 +264,7 @@ def summary(files, tags=None, health=None) -> None:
             if tag not in health:
                 continue
             state = health[tag]
-            produced = sum(layout.engine_merged(f, tag, "txt").is_file() for f in files)
+            produced = sum(has_engine_output(f, tag) for f in files)
             total = len(files)
             if state["dry_run"]:
                 status = "PLANNED"
