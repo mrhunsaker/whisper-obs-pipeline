@@ -281,12 +281,22 @@ def prepare_runtime(spec: ModelSpec, args: argparse.Namespace) -> None:
 
 
 def with_decode_fallback(spec_key: str, tuned, plain):
-    """Run tuned(); if the model rejects the decoding options (argument errors only - never
-    GPU or memory errors, which Engine handles), say so once and run plain() instead."""
+    """Retry without optional generation kwargs only for recognizable argument/config errors."""
     try:
         return tuned()
-    except (TypeError, ValueError, NotImplementedError) as e:
+    except (TypeError, NotImplementedError) as e:
         notice(f"[{spec_key}] decoding options not accepted by this model ({type(e).__name__}: {e}); using defaults")
+        return plain()
+    except ValueError as e:
+        message = str(e).lower()
+        # A prompt/context overflow or malformed input is not fixed by dropping sampling kwargs.
+        if any(term in message for term in ("decoder_input_ids", "max_target_positions", "input_values",
+                                            "input_features", "audio length", "shape")):
+            raise
+        if not any(term in message for term in ("generation config", "generation mode", "num_beams",
+                                                "do_sample", "temperature", "not supported")):
+            raise
+        notice(f"[{spec_key}] decoding options not accepted by this model (ValueError: {e}); using defaults")
         return plain()
 
 
@@ -422,6 +432,20 @@ def _free_gpu() -> None:
             pass
 
 
+def is_device_error(exc: Exception) -> bool:
+    """Return True only for failures that plausibly benefit from retrying on the CPU."""
+    if isinstance(exc, MemoryError):
+        return True
+    message = str(exc).lower()
+    markers = (
+        "out of memory", "hip error", "hip runtime", "cuda error", "cuda runtime",
+        "device-side assert", "invalid device function", "no kernel image",
+        "rocblas", "miopen", "cublas", "hipblas", "gpu driver", "device is lost",
+        "launch failed", "memory access fault", "hsa_status_error",
+    )
+    return any(marker in message for marker in markers)
+
+
 class Engine:
     """Loads the model on the GPU if possible; any failure drops to CPU and stays there."""
 
@@ -443,8 +467,8 @@ class Engine:
                 self.model = self.spec.load(self.model_id, self.device, self.args)
                 log(f"loaded {self.model_id} on {self.device} in {time.time() - t0:.1f}s")
                 return
-            except Exception as e:  # noqa: BLE001 - HIP/ROCm errors come in many shapes
-                if self.device == "cpu" or not self.fallback_ok:
+            except Exception as e:  # noqa: BLE001 - classify before deciding to retry on CPU
+                if self.device == "cpu" or not self.fallback_ok or not is_device_error(e):
                     raise
                 self._drop_to_cpu(f"load failed: {type(e).__name__}: {e}")
 
@@ -459,13 +483,15 @@ class Engine:
         try:
             return self.spec.infer(self.model, wav, self.device, self.args)
         except Exception as e:  # noqa: BLE001
-            if self.device == "cpu" or not self.fallback_ok:
+            if self.device == "cpu" or not self.fallback_ok or not is_device_error(e):
                 raise
             if "out of memory" in str(e).lower():  # transient OOM: flush and retry once on GPU
                 _free_gpu()
                 try:
                     return self.spec.infer(self.model, wav, self.device, self.args)
                 except Exception as e2:  # noqa: BLE001
+                    if not is_device_error(e2):
+                        raise
                     e = e2
             self._drop_to_cpu(f"inference failed: {type(e).__name__}: {e}")
             self._load()  # reloads on CPU
