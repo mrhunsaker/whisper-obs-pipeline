@@ -14,7 +14,7 @@ The result is one transcript, plus matching SRT captions, with a label before ev
 [MRH] Let me open the first question.
 ```
 
-It began as a single Bash script around [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It is now a pipeline that runs **seven speech-recognition engines** on an AMD GPU (with automatic CPU fallback), compares them, and produces one final transcript by **agreement voting**, with a small Granite language model deciding only the spots where the engines cannot agree. The original shell script still works on its own.
+It began as a single Bash script around [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It is now a pipeline that runs **six Python speech-recognition engines** on an AMD GPU (with automatic CPU fallback), compares them, and produces one final transcript by **agreement voting**, with a small Granite language model deciding only the spots where the engines cannot agree. The original shell script still works on its own.
 
 **Full documentation: <https://mrhunsaker.github.io/whisper-obs-pipeline/>**
 
@@ -44,21 +44,21 @@ git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
 cd whisper-obs-pipeline
 uv sync
 uv run scripts/check_rocm.py                       # confirm a ROCm (AMD) build of PyTorch
-uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp
+uv run translate ~/Videos/recordings
 ```
 
-`translate` is a command defined in `pyproject.toml` (`uv run transcribe` is an alias; `python run_all.py` works too). With no other options it runs **all seven engines** and uses **Granite 4.0 micro** as the decision-making model. For each recording it leaves a `.final.txt` and `.final.srt` beside the video, and puts everything else in a folder named after the recording.
+`translate` is a command defined in `pyproject.toml` (`uv run transcribe` is an alias; `python run_all.py` works too). With no other options it runs **all six Python engines** and uses **Granite 4.0 micro** as the decision-making model. For each recording it leaves a `.final.txt` and `.final.srt` beside the video, and puts everything else in a folder named after the recording.
 
 Before a long run, see the plan without running anything:
 
 ```bash
-uv run translate ~/Videos/recordings --whisper-home ~/whisper.cpp --dry-run
+uv run translate ~/Videos/recordings --dry-run
 ```
 
 ## What it does
 
 - **Preprocesses OBS recordings.** Splits the microphone and screen-reader audio tracks into separate 16 kHz WAVs and remuxes `.mkv` to `.mp4` for playback. The OBS playback mix on track 1 is never decoded.
-- **Transcribes with seven engines**, one at a time so each has the whole GPU: whisper.cpp, Whisper (PyTorch), Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet TDT v2 and Kyutai STT.
+- **Transcribes with six Python engines**, one at a time so each has the whole GPU: Whisper (PyTorch/Transformers), Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet TDT v2 and Kyutai STT.
 - **Sends only speech to the models.** A simple energy detector removes silence first, which saves time and prevents invented text on quiet tracks.
 - **Compares the engines**, against each other or against a reference transcript you provide (WER and CER).
 - **Fuses the results into one final transcript.** The engines vote word by word. A strict majority wins. Only genuine ties go to a small language model, which can only choose among the readings the engines produced and never writes text of its own.
@@ -97,7 +97,7 @@ flowchart LR
 | [uv](https://docs.astral.sh/uv/) | Creates the Python 3.12 environment | Installs Python itself if needed |
 | `ffmpeg` | Splits audio tracks and remuxes MKV to MP4 | |
 | An AMD GPU with ROCm support | Fast inference for the PyTorch engines | Optional; everything also runs on the CPU, only slower |
-| [whisper.cpp](docs/getting-started/whisper-cpp.md), built | The `whispercpp` engine | Optional; skipped without `--whisper-home` |
+| Original shell script | Optional standalone workflow; not part of `translate` | See [The whisper.cpp shell script](docs/guide/shell-script.md) |
 | Disk space and internet, once | Models download from Hugging Face on first use | Several GB per model. Afterwards everything works offline |
 
 For GPU use you also need the `amdgpu` kernel driver and your user in the `render` and `video` groups. The PyTorch ROCm wheels bring their own ROCm user-space libraries.
@@ -142,9 +142,9 @@ See [Recording in OBS](docs/guide/obs-recording.md). If your file has only two s
 ### Run it
 
 ```bash
-uv run translate DIR --whisper-home ~/whisper.cpp               # everything, every engine
+uv run translate DIR                                           # all six Python engines
 uv run translate DIR --engines qwen,granite41,parakeet,kyutai   # a subset of engines
-uv run translate DIR --skip-engines whispercpp,whisper          # leave some out
+uv run translate DIR --skip-engines whisper                     # leave Whisper out
 uv run translate DIR --steps preprocess                         # only split the audio
 uv run translate DIR --steps fuse --judge qwen --force          # re-fuse with another judge
 uv run translate DIR --device cpu                               # no GPU
@@ -158,14 +158,13 @@ uv run translate DIR --dry-run                                  # show the plan 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--engines`, `--skip-engines` | all seven | Which engines run |
+| `--engines`, `--skip-engines` | all six | Which engines run |
 | `--steps` | all four | Any of `preprocess,transcribe,compare,fuse` |
 | `--judge` | `granite` | Decision-making model: `granite`, `qwen`, `qwen-4b`, or a Hugging Face id |
 | `--no-llm`, `--judge-all`, `--min-conf` | off, off, 0.5 | Fusion without a model, with the model reviewing every disagreement, confidence floor |
 | `--mic-track`, `--nvda-track` | `1`, `2` | Which audio streams hold the microphone and the screen reader |
 | `--mic-label`, `--nvda-label` | `MRH`, `NVDA` | Labels in the transcript |
 | `--device`, `--gpu-index`, `--hsa-override`, `--no-cpu-fallback` | auto | GPU selection and fallback |
-| `--whisper-home`, `--whisper-model`, `--vad-model` | `$WHISPER_HOME`, `ggml-large-v3.bin`, auto | The whisper.cpp engine |
 | `--target-s` | 15 | Chunk length in seconds; smaller gives finer timestamps |
 | `--language` | `en` | `auto` lets Whisper and Qwen detect the language |
 | `--force`, `--dry-run`, `--stop-on-error`, `--no-mp4`, `--jobs` | | Housekeeping |
@@ -189,7 +188,6 @@ All recordings are English, so every engine is configured for English.
 
 | Tag | Model | Runs on |
 |---|---|---|
-| `whispercpp` | Whisper large-v3 (ggml) via whisper.cpp | whisper.cpp (your build's GPU backend) |
 | `whisper` | `openai/whisper-large-v3` | PyTorch, ROCm GPU, CPU fallback |
 | `qwen` | `Qwen/Qwen3-ASR-1.7B` | PyTorch, ROCm GPU, CPU fallback |
 | `granite` | `ibm-granite/granite-speech-5.0-2b` (October 2026) | PyTorch, ROCm GPU, CPU fallback |
@@ -205,7 +203,7 @@ Every engine script, and `translate` itself, accepts the same options. Each engi
 
 | Option | Meaning | Example native terms |
 |---|---|---|
-| `--temperature` | 0 = deterministic | whisper.cpp `--temperature`; Whisper `temperature`; others `do_sample` + `temperature` |
+| `--temperature` | 0 = deterministic | Whisper `temperature`; others `do_sample` + `temperature` |
 | `--beam-size` | beam width | `--beam-size`, `num_beams` |
 | `--prompt` | vocabulary hint (names, jargon) | `--prompt`, `prompt_ids`, Qwen `context`, Granite keyword list |
 | `--max-new-tokens` | generation limit | `max_new_tokens` |
@@ -231,7 +229,6 @@ For `2026-10-24 12-25-06.mkv`:
 2026-10-24 12-25-06.final.srt      the same as captions
 2026-10-24 12-25-06/
     audio/        mic.wav  nvda.wav  split-tracks
-    whispercpp/   <name>.mic.json  <name>.nvda.json  <name>.merged.srt  <name>.merged.txt
     whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/       (the same four files each)
     final/        the fused result per track, and decisions.json (every disagreement)
     compare.md    compare.json
