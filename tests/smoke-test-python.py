@@ -280,7 +280,7 @@ with tempfile.TemporaryDirectory() as td:
           and run_all.colorize("FAILURE", run_all.ANSI_RED, enabled=True).startswith(run_all.ANSI_RED),
           "run_all: engine blocks and final success/failure statements have distinct terminal colors")
     compact = run_all.format_command(["python", "engine.py", "--prompt", "a very long vocabulary list"])
-    check("--prompt <dictionary omitted: 27 characters>" in compact and "a very long vocabulary list" not in compact,
+    check('--prompt "<dictionary omitted: 27 characters>"' in compact and "a very long vocabulary list" not in compact,
           "run_all: command logging redacts long dictionary prompt text")
     for t in stubs:
         check(layout.engine_merged(mkv, t, "txt").is_file(), f"run_all produced <name>/{t}/")
