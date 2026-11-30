@@ -13,7 +13,7 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ : whisper, granite, granite41, parakeet,
-                  kyutai, funasr, vibevoice and nemotron (eight default engines; optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer).
+                  kyutai, funasr, vibevoice and nemotron (eight default engines; optional Distil-Whisper and SeACo-Paraformer).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
@@ -25,7 +25,7 @@ WOP_TARGET_S, WOP_JOBS, WOP_MIN_CONF, ... Flags given on the command line
 still win. Command-line flags always override .env.
 
 Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
---prompt vocabulary hint for engines that support one (whisper, distil, funasr, vibevoice, granite, canary-qwen and seaco). Parakeet,
+--prompt vocabulary hint for engines that support one (whisper, distil, funasr, vibevoice, granite and seaco). Parakeet,
 Kyutai and Nemotron skip vocabulary hints.
 Override with --prompt; point elsewhere with --dictionary.
 
