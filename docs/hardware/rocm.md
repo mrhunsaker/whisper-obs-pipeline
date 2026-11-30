@@ -34,7 +34,7 @@ uv sync --extra rocm
 uv run scripts/check_rocm.py
 ```
 
-The `rocm` extra selects PyTorch and torchaudio from the ROCm 6.3 index and installs `pytorch-triton-rocm`. It is mutually exclusive with both the `cpu` and `canary-qwen` extras. NeMo Speech's Canary-Qwen dependency configures a CUDA PyTorch wheel index; combining it with ROCm causes uv to see conflicting indexes for `torch`. The default installation uses PyPI PyTorch; use `uv sync --extra cpu` for CPU-only wheels.
+The `rocm` extra selects PyTorch and torchaudio from the ROCm 6.3 index and installs `pytorch-triton-rocm`. It is mutually exclusive with the `cpu` extra. The default installation uses PyPI PyTorch; use `uv sync --extra cpu` for CPU-only wheels.
 
 The check prints the torch version, whether it is a HIP build, whether a GPU is usable, each device's name and memory, and runs a small matrix multiplication on the GPU. It also lists any NVIDIA/CUDA packages that ended up installed. It exits 1 and explains the problem if:
 
