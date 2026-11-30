@@ -94,15 +94,15 @@ def build_parser(spec: ModelSpec) -> argparse.ArgumentParser:
     p.add_argument("--model-id", default=None, help=f"override (default {spec.default_model_id})")
     add_decoding_args(p)
 
-    g = p.add_argument_group("device")
+    g = p.add_argument_group("device (CUDA / ROCm)")
     g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
-                   help="auto/gpu: AMD GPU first, CPU fallback; cpu: force CPU")
+                   help="auto/gpu: available CUDA or ROCm GPU, with CPU fallback; cpu: force CPU")
     g.add_argument("--no-cpu-fallback", action="store_true",
                    help="raise instead of falling back to CPU when the GPU fails")
     g.add_argument("--gpu-index", type=int, default=None,
-                   help="sets HIP_VISIBLE_DEVICES; use it to pick the discrete GPU over the iGPU")
+                   help="select a GPU by index (CUDA_VISIBLE_DEVICES / HIP_VISIBLE_DEVICES)")
     g.add_argument("--hsa-override", default=None, metavar="X.Y.Z",
-                   help="sets HSA_OVERRIDE_GFX_VERSION (e.g. 11.0.0) for GPUs ROCm doesn't officially list")
+                   help="ROCm on Linux only: HSA_OVERRIDE_GFX_VERSION (e.g. 11.0.0) for GPUs ROCm doesn't officially list")
 
     s = p.add_argument_group("segmentation")
     s.add_argument("--target-s", type=float, default=15.0,
