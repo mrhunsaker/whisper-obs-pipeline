@@ -49,7 +49,7 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `distil` (optional) | Distil-Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `seaco` (optional) | SeACo-Paraformer | FunASR toolkit | Mandarin-only; GPU/CPU toolkit path |
 
-These are the eight default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all ten registered engines with `--engines all`. SeACo-Paraformer is an optional toolkit-backed engine. The legacy `scripts/qwen_pipeline.py` file remains in the repository but Qwen is not registered or invoked by `translate`. The original whisper.cpp implementation is not one of the eleven registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the eight default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all ten registered engines with `--engines all`. SeACo-Paraformer is an optional toolkit-backed engine. The legacy `scripts/qwen_pipeline.py` file remains in the repository but Qwen is not registered or invoked by `translate`. The original whisper.cpp implementation is not one of the ten registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 
