@@ -300,7 +300,13 @@ def has_engine_output(src, tag) -> bool:
 
 
 def summary(files, tags=None, health=None) -> None:
-    log("== summary")
+    width = 88
+    use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    log()
+    log(colorize("=" * width, ANSI_BLUE, enabled=use_color))
+    log(colorize("SUMMARY", ANSI_BLUE, enabled=use_color))
+    log(colorize("Review per-recording outputs and engine health before the final SUCCESS/ERRORS status.", ANSI_BLUE, enabled=use_color))
+    log(colorize("=" * width, ANSI_BLUE, enabled=use_color))
     for f in files:
         present = [t for t in engine_registry.ALL_TAGS if has_engine_output(f, t)]
         fin = layout.final_txt(f)
