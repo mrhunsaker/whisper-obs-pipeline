@@ -306,7 +306,7 @@ with tempfile.TemporaryDirectory() as td:
           "new Transformers 5.x engines are part of the default engine set")
     check("canary-qwen" not in engines.ALL_TAGS and "seaco" in engines.ALL_TAGS
           and "seaco" not in engines.DEFAULT_TAGS,
-          "SeACo is registered as optional; Canary-Qwen is disabled")
+          "SeACo is registered as optional; Canary-Qwen is not registered")
     check(engines.ENGINES["funasr"].supports_prompt
           and engines.ENGINES["vibevoice"].supports_prompt
           and not engines.ENGINES["nemotron"].supports_prompt
