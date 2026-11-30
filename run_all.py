@@ -75,6 +75,17 @@ def log(*a) -> None:
     print("[run_all]", *a, flush=True)
 
 
+def step_banner(number: int, name: str, description: str) -> None:
+    """Print a consistent, easy-to-scan banner before a major pipeline step."""
+    width = 88
+    use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    log()
+    log("=" * width)
+    log(f"STEP {number}/4 | {name.upper()}")
+    log(description)
+    log("=" * width)
+
+
 def load_env(path: Path = ROOT / ".env") -> None:
     """Load KEY=VALUE lines from .env into os.environ (existing environment wins).
 
@@ -110,7 +121,7 @@ def apply_env_defaults(p: argparse.ArgumentParser, prefix: str = "WOP_") -> None
             else:
                 act.default = raw
         except (ValueError, TypeError):
-            log(f"ignoring {prefix}{act.dest.upper()}={raw!r}: not a valid value for --{act.dest.replace('_', '-')}")
+            log(f"ignoring {prefix}{act.dest.upper()}={raw!r}: not a valid value for --{act.dest.replace('_', '-')}") 
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -219,14 +230,14 @@ def run_cmd(cmd: list[str], dry: bool) -> int:
 
 
 def step_preprocess(a, files) -> list[str]:
-    log("== 1/4 preprocess: split audio tracks" + ("" if a.no_mp4 else " + remux mkv to mp4"))
+    step_banner(1, "PREPROCESS", "Extract microphone and screen-reader audio tracks; normalize them for transcription and optionally remux MKV to MP4.")
     res = preprocess.preprocess_folder(files, a.mic_track, a.nvda_track, a.force, not a.no_mp4,
                                        a.jobs, a.dry_run, report=log)
     return res["failed"]
 
 
 def step_transcribe(a, files, tags, health=None) -> list[str]:
-    log(f"== 2/4 transcribe: {', '.join(tags)}")
+    step_banner(2, "TRANSCRIBE", f"Run the selected speech-recognition engines one at a time and save each engine's transcript separately. Engines: {', '.join(tags)}.")
     failed = []
     for index, tag in enumerate(tags, 1):
         defn = engine_registry.ENGINES[tag]
@@ -259,14 +270,14 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
 
 
 def step_compare(a, tags) -> int:
-    log("== 3/4 compare engines")
+    step_banner(3, "COMPARE", "Compare the engine transcripts, producing compare.md with word-error rate when a reference is available and agreement metrics otherwise.")
     return run_cmd([sys.executable, str(SCRIPTS / "compare_models.py"), str(a.folder),
                     "--engines", ",".join(tags), "--mic-label", a.mic_label, "--nvda-label", a.nvda_label],
                    a.dry_run)
 
 
 def step_fuse(a, tags) -> int:
-    log("== 4/4 fuse: agreement vote + LLM tie-breaks -> <name>.final.txt")
+    step_banner(4, "FUSE", "Combine engine transcripts using agreement voting; use the selected LLM judge to resolve contested words and write the final TXT/SRT.")
     cmd = [sys.executable, str(SCRIPTS / "fuse_transcripts.py"), str(a.folder), "--engines", ",".join(tags),
            "--judge", a.judge,
            "--min-conf", str(a.min_conf), "--mic-label", a.mic_label, "--nvda-label", a.nvda_label,
