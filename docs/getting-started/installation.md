@@ -7,7 +7,7 @@ This guide installs the Python `translate` application. The original whisper.cpp
 | Requirement | Required? | Purpose |
 |---|---|---|
 | Linux x86-64 | Supported target of the configured environment | Python ASR pipeline and accelerator wheels |
-| Python 3.12 or later | Yes | Runtime for the Python pipeline and current NeMo Speech |
+| Python 3.12 or later | Yes | Runtime for the Python pipeline and current ASR engines |
 | `uv` | Yes | Creates the virtual environment and resolves dependencies |
 | `ffmpeg` | Yes | Extracts audio streams and optionally remuxes MKV to MP4 |
 | AMD GPU with compatible ROCm driver | Optional | Accelerates PyTorch engines when the ROCm extra is installed |
