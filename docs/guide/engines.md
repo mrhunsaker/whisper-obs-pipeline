@@ -22,6 +22,27 @@ The application defaults to English. Whisper and VibeVoice support automatic lan
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
 
+## Published Open ASR results
+
+The table below records the latest publicly surfaced Open ASR results I could verify for the checkpoints used by this project. Scores are **average word error rate (WER, %); lower is better**. A dash means no directly comparable score was located for that exact checkpoint.
+
+| Engine / checkpoint | Average WER | Published evaluation / snapshot | Notes |
+|---|---:|---|---|
+| [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) | 7.84% | Open ASR English short-form results, Nov 2026 | Current leaderboard CSV snapshot |
+| [Granite Speech 5.0 2B](https://huggingface.co/ibm-granite/granite-speech-5.0-2b) | 6.68% | Open ASR v1.15.0, observed 20 Nov 2026 | Nine-set English short-form average |
+| [Granite Speech 4.1 2B](https://huggingface.co/ibm-granite/granite-speech-4.1-2b) | 5.33% | Model-card evaluation, 23 Apr 2026 | Earlier leaderboard snapshot; not the same nine-set v1.15.0 protocol |
+| [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | 6.43% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
+| [Kyutai STT 2.6B](https://huggingface.co/kyutai/stt-2.6b-en) | 6.40% | Model-card Open ASR evaluation | Published mean WER; the model card identifies the leaderboard evaluation |
+| [Fun-ASR-Nano 2512](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512-hf) | 7.76% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
+| [VibeVoice-ASR](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | 7.77% | Model-card evaluation, 2 Mar 2026 | Earlier eight-set average |
+| [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | 7.88% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
+| [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) (optional) | — | No directly comparable current aggregate located | The model card reports separate short-/long-form evaluations and says it is within 0.2 WER points of Whisper on the ESB benchmark; those are not a substitute for a matching Open ASR aggregate |
+
+**Interpretation:** these are published reference scores, not a controlled head-to-head run of the exact wrappers and settings in this repository. The leaderboard has changed its dataset composition and scoring versions over time; the Granite 4.1, Kyutai, and VibeVoice figures above come from older model-card evaluations, so the numbers should not be treated as a strict ranking against the newer nine-set results. The models also differ in decoding settings, language coverage, and evaluation date. For a meaningful ranking on your recordings, use the same locally held-out reference set and the project's comparison report.
+
+Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](https://github.com/huggingface/open_asr_leaderboard), [latest English short-form results dataset](https://huggingface.co/datasets/hf-audio/open-asr-leaderboard-results), [Granite 4.1 evaluation record](https://huggingface.co/ibm-granite/granite-speech-4.1-2b/blob/main/.eval_results/open_asr_leaderboard.yaml), [Kyutai model-card evaluation](https://huggingface.co/kyutai/stt-2.6b-en), [VibeVoice evaluation](https://huggingface.co/microsoft/VibeVoice-ASR-HF), and [Distil-Whisper model card](https://huggingface.co/distil-whisper/distil-large-v3).
+
+
 ## Transformers compatibility
 
 | Engine/model | Documented minimum or pin | Notes |
