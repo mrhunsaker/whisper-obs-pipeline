@@ -16,3 +16,5 @@ recordings/
 whisper.cpp/
 build/
 models/
+__pycache__/
+scripts/__pycache__
