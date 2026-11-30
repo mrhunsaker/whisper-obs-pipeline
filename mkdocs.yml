@@ -80,6 +80,7 @@ nav:
       - Recording in OBS: guide/obs-recording.md
       - How the pipeline works: guide/pipeline.md
       - Speech engines and models: guide/engines.md
+      - Future ASR candidates: guide/future-engines.md
       - Fusing transcripts: guide/fusion.md
       - Comparing engines: guide/comparing.md
       - Output files: guide/outputs.md
