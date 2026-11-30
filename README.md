@@ -3,7 +3,7 @@
 [![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
 [![Docs](https://mrhunsaker.github.io/whisper-obs-pipeline/)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
 
-A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper and SeACo-Paraformer, and combines their readings into one time-ordered labelled transcript and SRT caption file.
+A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
 [MRH] Okay, I'm opening the worksheet now.
@@ -31,7 +31,7 @@ uv run --extra rocm translate ~/Videos/recordings
 # For default Windows / NVIDIA / CPU installs, omit --extra rocm and use a Windows folder path.
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. SeACo-Paraformer is an optional toolkit engine and can be installed with `uv sync --extra seaco`. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
@@ -67,7 +67,6 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
-| `seaco` (optional) | SeACo-Paraformer (Mandarin) | FunASR toolkit | Optional, Mandarin-only |
 
 
 ## Common commands
@@ -75,7 +74,7 @@ The fusion judge can only select one of the candidate strings produced by the AS
 ```bash
 uv run translate DIR                                      # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
-uv run translate DIR --engines all                        # all ten registered engines
+uv run translate DIR --engines all                        # all nine registered engines
 uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
@@ -101,7 +100,7 @@ demo.final.srt           matching timed captions
 demo/
   audio/mic.wav          16 kHz mono microphone
   audio/nvda.wav         16 kHz mono screen reader
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/, seaco/]
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
   compare.md              human-readable comparison
@@ -118,7 +117,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), VibeVoice (context), Granite Speech (keyword list) and SeACo-Paraformer (contextual hotwords). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. SeACo is Mandarin-only. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), VibeVoice (context), Granite Speech (keyword list). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 
