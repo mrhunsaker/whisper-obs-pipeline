@@ -1,7 +1,7 @@
 [project]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-description = "Transcribe OBS multitrack recordings with eight default ASR engines plus optional Distil-Whisper and SeACo-Paraformer and fuse labelled transcripts"
+description = "Transcribe OBS multitrack recordings with eight default English ASR engines plus optional Distil-Whisper and fuse labelled transcripts"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,7 +15,6 @@ dependencies = [
     "torch>=2.6.0",
     "torchaudio>=2.6.0",
     "transformers>=5.17.0",
-    
 ]
 
 [project.optional-dependencies]
@@ -26,8 +25,6 @@ rocm = [
     "torchaudio>=2.6.0",
     "pytorch-triton-rocm>=3.3,<3.6; sys_platform == 'linux'",
 ]
-# Optional SeACo toolkit backend shares the base PyTorch installation.
-seaco = ["funasr>=1.2.6"]
 
 # `uv run translate ...` (alias: `uv run transcribe ...`) runs run_all.py's main().
 [project.scripts]
