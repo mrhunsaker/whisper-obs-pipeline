@@ -23,7 +23,6 @@ cpu = ["torch>=2.6.0", "torchaudio>=2.6.0"]
 rocm = [
     "torch>=2.6.0",
     "torchaudio>=2.6.0",
-    "pytorch-triton-rocm>=3.3",
 ]
 # Optional SeACo toolkit backend shares the base PyTorch installation.
 seaco = ["funasr>=1.2.6"]
@@ -58,7 +57,6 @@ torchaudio = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" },
 ]
-pytorch-triton-rocm = { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
