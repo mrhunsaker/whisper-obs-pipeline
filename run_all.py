@@ -235,7 +235,7 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         log(colorize("=" * width, ANSI_YELLOW, enabled=use_color))
         log(colorize(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}",
                      ANSI_YELLOW, enabled=use_color))
-        log("=" * width)
+        log(colorize("=" * width, ANSI_YELLOW, enabled=use_color))
         t0 = time.time()
         exit_code = 1
         try:
