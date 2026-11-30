@@ -59,6 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Resolve Windows dependencies
+        run: uv lock
+
       - name: Install ffmpeg
         run: choco install ffmpeg --no-progress -y
 
