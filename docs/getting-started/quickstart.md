@@ -17,7 +17,9 @@ See [Recording in OBS](../guide/obs-recording.md) for the complete setup and a s
 ## 2. Put recordings in a folder
 
 ```text
-~/Videos/recordings/
+Windows:  C:\Users\you\Videos\recordings\
+Linux:    ~/Videos/recordings/
+
     demo-one.mkv
     demo-two.mkv
 ```
@@ -26,17 +28,21 @@ The folder is processed non-recursively. Supported formats are MKV, MP4, MOV, WE
 
 ## 3. See the plan first
 
-```bash
-uv run translate ~/Videos/recordings --dry-run
+```powershell
+uv run translate "$HOME\Videos\recordings" --dry-run
 ```
+
+On Linux, use `uv run translate ~/Videos/recordings --dry-run`.
 
 The dry run prints the commands and stages without changing files or downloading models.
 
 ## 4. Run the pipeline
 
-```bash
-uv run translate ~/Videos/recordings
+```powershell
+uv run translate "$HOME\Videos\recordings"
 ```
+
+On Linux, use `uv run translate ~/Videos/recordings`.
 
 `translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses six core ASR engines: Whisper, Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet and Kyutai. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
