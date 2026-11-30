@@ -16,7 +16,7 @@ A local transcription pipeline for software demonstrations recorded with a micro
 
 ## Quick start
 
-Requirements: Linux x86-64, Python 3.12+, [uv](https://docs.astral.sh/uv/), and ffmpeg. The default PyTorch distribution is installed from PyPI; it supports NVIDIA CUDA where available and CPU fallback. Choose a specific wheel source with an optional extra: `cpu` for CPU-only or `rocm` for AMD ROCm.
+Requirements: Windows 10/11 or Linux x86-64, Python 3.12+, [uv](https://docs.astral.sh/uv/), and ffmpeg. The default PyTorch distribution is installed from PyPI; it supports NVIDIA CUDA where available and CPU fallback. Choose `cpu` for CPU-only wheels or `rocm` for AMD ROCm on Linux. Native Windows supports NVIDIA CUDA and CPU; AMD ROCm is Linux-only, including supported WSL2 Linux environments.
 
 ```bash
 git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
@@ -24,7 +24,7 @@ cd whisper-obs-pipeline
 uv sync                         # PyPI PyTorch (NVIDIA CUDA / CPU fallback)
 # OR: uv sync --extra cpu       # CPU-only PyTorch wheels
 # OR: uv sync --extra rocm      # AMD ROCm 6.3 PyTorch wheels
-uv run scripts/check_rocm.py    # only after installing --extra rocm
+uv run --extra rocm scripts/check_rocm.py # Linux only; after installing --extra rocm
 uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
@@ -120,7 +120,7 @@ Put one vocabulary term per line in the repository-root `.dictionary` file. The 
 
 ## AMD GPU and tests
 
-PyTorch engines use ROCm when installed with `uv sync --extra rocm` and a usable AMD GPU is detected. The default and `cpu` installs use non-ROCm PyTorch builds. Recognized GPU/runtime failures can trigger CPU fallback; `--no-cpu-fallback` disables it. Parakeet is CPU-only. Verify an AMD install with `uv run scripts/check_rocm.py`. See [AMD GPU and ROCm](docs/hardware/rocm.md).
+PyTorch engines use NVIDIA CUDA when a compatible NVIDIA driver and CUDA-enabled PyTorch build are available, or AMD ROCm on Linux when installed with `uv sync --extra rocm`. Native Windows supports NVIDIA CUDA and CPU; AMD ROCm is not supported natively on Windows. Recognized GPU/runtime failures can trigger CPU fallback; `--no-cpu-fallback` disables it. Parakeet is CPU-only. Verify a Linux ROCm install with `uv run --extra rocm scripts/check_rocm.py`. See [AMD GPU and ROCm](docs/hardware/rocm.md).
 
 The smoke tests need no GPU, real model weights or whisper.cpp:
 
