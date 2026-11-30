@@ -1,73 +1,75 @@
 # AMD GPU and ROCm
 
-This project was built for an AMD GPU: a Framework Laptop with an additional discrete AMD graphics module next to the processor's integrated graphics. Everything works without a GPU too, only slower. This page covers getting the GPU used, and what to do when it is not.
+This project can use an AMD GPU through a ROCm-enabled PyTorch installation. CPU and NVIDIA installations remain available; ROCm is no longer a mandatory project dependency.
 
 ## What uses the GPU
 
 | Engine | GPU? | How |
 |---|---|---|
-| `whisper`, `qwen`, `granite`, `granite41`, `kyutai` | Yes | PyTorch ROCm build |
+| `whisper`, `granite`, `granite41`, `kyutai` | Yes | PyTorch ROCm build |
 | The fusion model (Qwen3 / Granite) | Yes | PyTorch ROCm build |
-| Standalone whisper.cpp Bash workflow | Depends on your whisper.cpp build | Build with HIP, CUDA or Vulkan for GPU inference ([Building whisper.cpp](../getting-started/whisper-cpp.md#3-build)) |
 | `parakeet` | No | ONNX Runtime on the CPU; no ROCm execution provider is installed |
 
 PyTorch exposes ROCm GPUs through its `cuda` API, so the logs say `cuda` even on an AMD card. The log line `GPU: <name> (ROCm/HIP <version>)` confirms that a ROCm build found your GPU.
 
 ## Prerequisites
 
+- Linux x86-64 and a compatible ROCm 6.3 driver/runtime.
 - The `amdgpu` kernel driver loaded (standard on current Linux distributions).
 - Your user in the `render` and `video` groups, then log out and in again:
 
   ```bash
   sudo usermod -aG render,video "$USER"
   ```
-- Nothing else for the Python engines: the ROCm PyTorch wheels bring their own ROCm user-space libraries. A full ROCm SDK is needed only to build whisper.cpp with HIP.
+- The ROCm PyTorch wheels bring their own ROCm user-space libraries. A full ROCm SDK is needed only to build whisper.cpp with HIP.
 
 See the AMD ROCm documentation for which GPUs and distributions are officially supported.
 
-## Verify the installation
+## Install and verify
+
+Install the ROCm-specific dependencies:
 
 ```bash
+uv sync --extra rocm
 uv run scripts/check_rocm.py
 ```
 
-It prints the torch version, whether it is a HIP build, whether a GPU is usable, each device's name and memory, and runs a small matrix multiplication on the GPU. It also lists any NVIDIA/CUDA packages that ended up installed. It exits 1 and explains the problem if:
+The `rocm` extra selects PyTorch and torchaudio from the ROCm 6.3 index and installs `pytorch-triton-rocm`. It is mutually exclusive with the `cpu` extra. The default installation uses PyPI PyTorch; use `uv sync --extra cpu` for CPU-only wheels.
+
+The check prints the torch version, whether it is a HIP build, whether a GPU is usable, each device's name and memory, and runs a small matrix multiplication on the GPU. It also lists any NVIDIA/CUDA packages that ended up installed. It exits 1 and explains the problem if:
 
 - `torch` or `torchaudio` has no `+rocm` tag (it came from PyPI),
 - torch was built against CUDA,
 - ROCm torch is installed but sees no GPU,
 - any `nvidia-*` package or `triton` is installed.
 
-## When torch comes from PyPI
+## ROCm wheel source
 
-If you see `torch is not a ROCm build`, `uv` resolved `torch` from PyPI, where Linux wheels are built for NVIDIA CUDA. They install fine and then silently run on the CPU, which is why this project checks for it.
-
-In `pyproject.toml`, three packages must be pinned to the ROCm index:
+The accelerator-specific package sources are declared in `pyproject.toml` and selected only by `uv sync --extra rocm`:
 
 ```toml
-[tool.uv.sources]
-torch = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
-torchaudio = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
-pytorch-triton-rocm = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
+[project.optional-dependencies]
+rocm = [
+    "torch>=2.6.0",
+    "torchaudio>=2.6.0",
+    "pytorch-triton-rocm>=3.3",
+]
 
-[[tool.uv.index]]
-name = "pytorch-rocm"
-url = "https://download.pytorch.org/whl/rocm6.3"
-explicit = true
+[tool.uv.sources]
+torch = [{ index = "pytorch-rocm", extra = "rocm" }]
+torchaudio = [{ index = "pytorch-rocm", extra = "rocm" }]
+pytorch-triton-rocm = { index = "pytorch-rocm", extra = "rocm" }
 ```
 
-Then re-resolve and verify:
+Then resolve and verify:
 
 ```bash
-uv lock --upgrade-package torch --upgrade-package torchaudio
-uv sync
+uv lock
+uv sync --extra rocm
 uv run scripts/check_rocm.py
 ```
 
-If a stale environment persists, delete `.venv` and `uv.lock` and run `uv sync` again. Also make sure nothing you add later pulls in `torchvision` or another torch-family package from PyPI.
-
-!!! note "Choosing a ROCm index"
-    `rocm6.3` is what `pyproject.toml` uses. Newer PyTorch ROCm indexes exist (for example `rocm6.4`); check [pytorch.org](https://pytorch.org/get-started/locally/) for the current ones and change the URL to match the ROCm version your GPU supports.
+The configured index is ROCm 6.3. Change it only when your installed ROCm driver and the corresponding PyTorch wheel index support the same release.
 
 ## Choosing the discrete GPU
 
@@ -87,7 +89,7 @@ uv run translate DIR --gpu-index 0     # or 1
 
 ## GPUs ROCm does not list officially
 
-Some RDNA3 laptop and desktop GPUs, for example the `gfx1102` part used in the Radeon RX 7700S, are not on ROCm's official support list but run correctly when presented as a nearby supported architecture. If PyTorch reports no GPU, or a kernel fails with `HIP error: invalid device function`, tell ROCm to treat the GPU as `gfx1100`:
+Some RDNA3 laptop and desktop GPUs, for example the `gfx1102` part used by the Radeon RX 7700S, are not on ROCm's official support list but run correctly when presented as a nearby supported architecture. If PyTorch reports no GPU, or a kernel fails with `HIP error: invalid device function`, tell ROCm to treat the GPU as `gfx1100`:
 
 ```bash
 uv run translate DIR --hsa-override 11.0.0
@@ -102,14 +104,13 @@ An 8 GB GPU runs one of these models at a time but not several. The pipeline run
 | Model | Approximate GPU memory |
 |---|---|
 | Whisper large-v3 | about 3 GB |
-| Qwen3-ASR 1.7B | about 4 GB |
 | Granite Speech 2B | about 5 GB |
 | Kyutai STT 2.6B | about 5 GB |
 | Fusion model Granite 4.0 micro (default) | about 6 GB |
 | Fusion model Qwen3-1.7B (`--judge qwen`) | about 3.4 GB |
 | Fusion model Qwen3-4B | about 8 GB (too large for 8 GB) |
 
-If a model runs out of memory the script clears the cache, retries once, and then continues on the CPU automatically. To avoid slow CPU runs, choose a smaller model: `--model-id Qwen/Qwen3-ASR-0.6B`, `--model-id openai/whisper-large-v3-turbo`, or `--judge qwen`.
+If a model runs out of memory the script clears the cache, retries once, and then continues on the CPU automatically. To avoid slow CPU runs, choose a smaller model: `--model-id openai/whisper-large-v3-turbo`, or `--judge qwen`.
 
 ## Environment variables
 
@@ -127,7 +128,7 @@ In another terminal while a run is going:
 watch -n 1 rocm-smi
 ```
 
-(`amd-smi` on newer ROCm installs.) You should see GPU utilisation and memory use rise while a PyTorch engine is running, and drop to nothing during the Parakeet engine.
+(`amd-smi` on newer ROCm installs.) You should see GPU utilisation and memory use rise while a PyTorch ASR engine is running, and drop to nothing during the Parakeet engine.
 
 ## Forcing the CPU
 

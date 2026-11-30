@@ -1,7 +1,7 @@
 # whisper-obs-pipeline
 
 [![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
-[![Docs](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/docs.yml/badge.svg)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
+[![Docs](https://mrhunsaker.github.io/whisper-obs-pipeline/)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
 
 A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
@@ -16,18 +16,20 @@ A local transcription pipeline for software demonstrations recorded with a micro
 
 ## Quick start
 
-Requirements: Linux x86-64, [uv](https://docs.astral.sh/uv/), ffmpeg, and optionally an AMD GPU with a compatible ROCm driver. CPU inference is supported but slower.
+Requirements: Linux x86-64, Python 3.12+, [uv](https://docs.astral.sh/uv/), and ffmpeg. The default PyTorch distribution is installed from PyPI; it supports NVIDIA CUDA where available and CPU fallback. Choose a specific wheel source with an optional extra: `cpu` for CPU-only or `rocm` for AMD ROCm.
 
 ```bash
 git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
 cd whisper-obs-pipeline
-uv sync
-uv run scripts/check_rocm.py
+uv sync                         # PyPI PyTorch (NVIDIA CUDA / CPU fallback)
+# OR: uv sync --extra cpu       # CPU-only PyTorch wheels
+# OR: uv sync --extra rocm      # AMD ROCm 6.3 PyTorch wheels
+uv run scripts/check_rocm.py    # only after installing --extra rocm
 uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). Extras can be combined when their dependency requirements resolve; choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
@@ -54,16 +56,16 @@ The fusion judge can only select one of the candidate strings produced by the AS
 
 | Tag | Default checkpoint | Runtime | Device |
 |---|---|---|---|
-| `whisper` | `openai/whisper-large-v3` | Transformers + PyTorch | ROCm GPU, CPU fallback |
-| `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | ROCm GPU, CPU fallback |
+| `whisper` | `openai/whisper-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
+| `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `vibevoice` | `microsoft/VibeVoice-ASR-HF` | Transformers 5.3+ | ROCm/CPU not model-tested |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
-| `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | ROCm GPU, CPU fallback |
+| `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
-| `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | ROCm GPU, CPU fallback |
-| `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | ROCm GPU, CPU fallback |
-| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | NeMo SpeechLM2 | NVIDIA GPU / CPU fallback; AMD unverified |
+| `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
+| `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
+| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | NeMo SpeechLM2 | CUDA / CPU fallback; AMD unverified |
 | `seaco` (optional) | SeACo-Paraformer (Mandarin) | FunASR toolkit | Optional, Mandarin-only |
 
 `distil`, `canary-qwen` and `seaco` are optional registered engines. Distil is an English-only Whisper-family sibling and is excluded from the default vote; Canary-Qwen uses NeMo, while SeACo is Mandarin-only and uses FunASR. `--engines all` runs all eleven registered engines. The original `scripts/whisperCPPPipeline.sh` is a separate standalone workflow, not an engine in `translate`. Read [Speech engines](docs/guide/engines.md) for each model's behavior, supported options and constraints.
@@ -74,7 +76,7 @@ The fusion judge can only select one of the candidate strings produced by the AS
 uv run translate DIR                                      # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
 uv run translate DIR --engines all                        # all eleven registered engines
-uv run translate DIR --engines funasr,granite41,parakeet    # choose a subset
+uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
 uv run translate DIR --steps compare,fuse                 # analyze existing engine output
@@ -102,8 +104,8 @@ demo/
   whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/, canary-qwen/, seaco/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
-  compare.md             human-readable comparison
-  compare.json           machine-readable comparison
+  compare.md              human-readable comparison
+  compare.json            machine-readable comparison
 ```
 
 See [Output files](docs/guide/outputs.md) and [File formats](docs/reference/formats.md).
@@ -120,7 +122,7 @@ Put one vocabulary term per line in the repository-root `.dictionary` file. The 
 
 ## AMD GPU and tests
 
-PyTorch engines use ROCm when a usable AMD GPU is detected. Recognized GPU/runtime failures can trigger CPU fallback; `--no-cpu-fallback` disables it. Parakeet is CPU-only. Verify the installation with `uv run scripts/check_rocm.py`. See [AMD GPU and ROCm](docs/hardware/rocm.md).
+PyTorch engines use ROCm when installed with `uv sync --extra rocm` and a usable AMD GPU is detected. The default and `cpu` installs use non-ROCm PyTorch builds. Recognized GPU/runtime failures can trigger CPU fallback; `--no-cpu-fallback` disables it. Parakeet is CPU-only. Verify an AMD install with `uv run scripts/check_rocm.py`. See [AMD GPU and ROCm](docs/hardware/rocm.md).
 
 The smoke tests need no GPU, real model weights or whisper.cpp:
 

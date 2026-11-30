@@ -6,15 +6,16 @@ This guide installs the Python `translate` application. The original whisper.cpp
 
 | Requirement | Required? | Purpose |
 |---|---|---|
-| Linux x86-64 | Supported target of the pinned environment | The dependency set is configured for Linux and PyTorch ROCm wheels |
-| Python 3.12 | Installed/managed by uv | Runtime for the Python pipeline |
-| `uv` | Yes | Creates the virtual environment and installs the lockfile |
+| Linux x86-64 | Supported target of the configured environment | Python ASR pipeline and accelerator wheels |
+| Python 3.12 or later | Yes | Runtime for the Python pipeline and current NeMo Speech |
+| `uv` | Yes | Creates the virtual environment and resolves dependencies |
 | `ffmpeg` | Yes | Extracts audio streams and optionally remuxes MKV to MP4 |
-| AMD GPU with compatible ROCm driver | Optional | Accelerates PyTorch engines and the fusion judge |
+| AMD GPU with compatible ROCm driver | Optional | Accelerates PyTorch engines when the ROCm extra is installed |
+| NVIDIA GPU with compatible CUDA driver | Optional | Accelerates PyTorch engines with standard PyPI PyTorch wheels |
 | Internet access on first use | Usually | Downloads model weights and tokenizer/processor files |
 | Disk space | Yes | Python packages, model caches and extracted WAV files |
 
-The pipeline runs on CPU when no supported GPU is available. Parakeet is CPU-only in this implementation. For AMD GPU permissions, the `amdgpu` driver and access to the `render` and `video` groups are typically required. See [AMD GPU and ROCm](../hardware/rocm.md).
+Parakeet is CPU-only in this implementation. The default PyTorch distribution comes from PyPI; choose the `cpu` extra for CPU-only wheels or `rocm` for AMD ROCm wheels. For AMD GPU permissions, the `amdgpu` driver and access to the `render` and `video` groups are typically required. See [AMD GPU and ROCm](../hardware/rocm.md).
 
 ## Install ffmpeg
 
@@ -55,21 +56,35 @@ Start a new shell if necessary so `uv` is on your `PATH`.
 
 ## Clone and synchronize the project
 
+Default PyPI PyTorch installation (NVIDIA CUDA where available, CPU fallback):
+
 ```bash
 git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
 cd whisper-obs-pipeline
 uv sync
 ```
 
-`uv sync` creates the project environment and resolves the dependencies declared in `pyproject.toml`; it refreshes `uv.lock` when the declared constraints change. After a lock refresh is committed, `uv sync --locked` can be used for a strict reproducible install. The project uses a ROCm-specific PyTorch package index for `torch`, `torchaudio` and `pytorch-triton-rocm`; installing a generic PyPI build can silently remove AMD GPU support.
+Choose an explicit accelerator build when needed:
 
-The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`. Do not independently replace the ROCm PyTorch packages.
+```bash
+uv sync --extra cpu    # CPU-only PyTorch wheels
+uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
+```
 
-Two additional engines use optional toolkit dependencies. Install SeACo-Paraformer with `uv sync --extra seaco`; install Canary-Qwen with `uv sync --extra canary-qwen`. Canary-Qwen's NeMo Speech backend requires PyTorch 2.7 or later and is documented for NVIDIA GPUs; AMD ROCm support is not established. SeACo is Mandarin-only. Neither optional backend is included in the default engine run.
+The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies so model/toolkit extras can reuse the same installation; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra adds `pytorch-triton-rocm` from the ROCm index.
+
+The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`.
+
+Toolkit engines are opt-in extras and can be combined with an accelerator choice when their transitive requirements resolve:
+
+- `uv sync --extra seaco`: SeACo-Paraformer through FunASR (Mandarin-only).
+- `uv sync --extra canary-qwen`: Canary-Qwen through NVIDIA NeMo SpeechLM2 (PyTorch 2.7+; NVIDIA GPU recommended, CPU inference possible but slow, AMD not validated).
+
+For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`; a CPU-only install with both toolkit engines is `uv sync --extra cpu --extra seaco --extra canary-qwen`. NeMo Speech's upstream requirements specify Python 3.12+ and PyTorch 2.7+; selecting Canary-Qwen raises the resolved PyTorch version to satisfy that minimum.
 
 ## Verify the PyTorch / ROCm installation
 
-Run:
+Only run this check after installing the `rocm` extra:
 
 ```bash
 uv run scripts/check_rocm.py
@@ -81,7 +96,7 @@ A correct installation ends with:
 OK: ROCm torch + torchaudio, no CUDA packages.
 ```
 
-If the script reports that PyTorch is not a ROCm build, follow [When torch comes from PyPI](../hardware/rocm.md#when-torch-comes-from-pypi). The application can still run on CPU, but it will not use the AMD GPU.
+For CPU or NVIDIA installations, this ROCm-specific check is not applicable.
 
 ## Run the hardware-independent smoke test
 
@@ -113,7 +128,6 @@ The standalone Bash workflow requires a built whisper.cpp checkout and its `whis
 ```bash
 git pull
 uv sync
-uv run scripts/check_rocm.py
 ```
 
-If the lockfile changes, `uv sync` updates the environment to match it. Re-run the ROCm check after synchronization.
+If the lockfile changes, `uv sync` updates the environment to match it. Re-run `uv run scripts/check_rocm.py` only when using the `rocm` extra.

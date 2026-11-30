@@ -3,13 +3,12 @@ name = "whisper-obs-pipeline"
 version = "0.1.0"
 description = "Transcribe OBS multitrack recordings with eight default ASR engines plus optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer and fuse labelled transcripts"
 readme = "README.md"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12"
 dependencies = [
-    "accelerate==1.12.0",
+    "accelerate>=1.12.0",
     "gs>=1.1.1",
-    "numpy>=2.0.0",
+    "numpy>=1.26,<3",
     "onnx-asr[cpu,hub]>=0.9.0",
-    "pytorch-triton-rocm>=3.3,<3.6",
     "librosa>=0.11.0",
     "rapidfuzz>=3.9",
     "soundfile>=0.12",
@@ -19,7 +18,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Separate toolkit backends are opt-in; the legacy Qwen ASR package is intentionally absent.
+# Pick one PyTorch wheel source. The default PyPI wheels support NVIDIA CUDA and CPU fallback.
+cpu = ["torch>=2.6.0", "torchaudio>=2.6.0"]
+rocm = [
+    "torch>=2.6.0",
+    "torchaudio>=2.6.0",
+    "pytorch-triton-rocm>=3.3",
+]
+# Separate toolkit backends are opt-in. They share the base PyTorch installation.
 seaco = ["funasr>=1.2.6"]
 canary-qwen = ["nemo-toolkit[asr,speechlm2] @ git+https://github.com/NVIDIA-NeMo/Speech.git"]
 
@@ -40,14 +46,30 @@ include = ["run_all.py", "scripts/*.py"]
 [tool.uv]
 package = true
 environments = ["sys_platform == 'linux'"]
+conflicts = [
+    [
+        { extra = "cpu" },
+        { extra = "rocm" },
+    ],
+]
 
 [tool.uv.sources]
-# Every torch-family package must come from the ROCm index. Anything resolved from PyPI
-# is a CUDA (NVIDIA) or CPU wheel. pytorch-triton-rocm is torch's ROCm-only dependency.
-# Verify after `uv sync` with: uv run scripts/check_rocm.py
-torch = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
-torchaudio = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
-pytorch-triton-rocm = { index = "pytorch-rocm", marker = "sys_platform == 'linux'" }
+# Accelerator-specific wheels are selected only when their extra is enabled.
+# Without either extra, uv resolves the standard PyPI PyTorch distribution.
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+torchaudio = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+pytorch-triton-rocm = { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [[tool.uv.index]]
 name = "pytorch-rocm"
