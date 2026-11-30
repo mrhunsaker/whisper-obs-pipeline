@@ -65,17 +65,15 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
-| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | NeMo SpeechLM2 | CUDA / CPU fallback; AMD unverified |
 | `seaco` (optional) | SeACo-Paraformer (Mandarin) | FunASR toolkit | Optional, Mandarin-only |
 
-`distil`, `canary-qwen` and `seaco` are optional registered engines. Distil is an English-only Whisper-family sibling and is excluded from the default vote; Canary-Qwen uses NeMo, while SeACo is Mandarin-only and uses FunASR. `--engines all` runs all eleven registered engines. The original `scripts/whisperCPPPipeline.sh` is a separate standalone workflow, not an engine in `translate`. Read [Speech engines](docs/guide/engines.md) for each model's behavior, supported options and constraints.
 
 ## Common commands
 
 ```bash
 uv run translate DIR                                      # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
-uv run translate DIR --engines all                        # all eleven registered engines
+uv run translate DIR --engines all                        # all ten registered engines
 uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
