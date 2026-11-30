@@ -418,12 +418,12 @@ def resolve_device(pref: str, gpu_ok: bool = True) -> str:
         return "cpu"
     import torch
     hip = getattr(torch.version, "hip", None)
-    if not hip:
-        log(f"WARNING: torch {torch.__version__} is NOT a ROCm build (torch.version.hip is None). "
-            f"uv probably resolved torch from PyPI instead of the pytorch-rocm index - "
-            f"run `uv run scripts/check_rocm.py`.")
-    if torch.cuda.is_available():  # ROCm/HIP builds are exposed through the cuda API
-        log(f"GPU: {torch.cuda.get_device_name(0)} ({'ROCm/HIP ' + hip if hip else 'CUDA'})")
+    cuda = getattr(torch.version, "cuda", None)
+    if not hip and not cuda:
+        log(f"PyTorch {torch.__version__} is a CPU build (no CUDA or ROCm runtime detected).")
+    if torch.cuda.is_available():  # NVIDIA CUDA and AMD ROCm builds share this PyTorch API
+        backend = "ROCm/HIP " + hip if hip else "CUDA " + str(cuda)
+        log(f"GPU: {torch.cuda.get_device_name(0)} ({backend})")
         return "cuda"
     log("PyTorch sees no usable GPU - using CPU")
     return "cpu"
