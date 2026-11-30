@@ -1,6 +1,8 @@
 # Speech engines and models
 
+The `translate` application registers **ten Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper and SeACo-Paraformer. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
+The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine.
 
 The application defaults to English. Whisper and VibeVoice support automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
@@ -158,7 +160,8 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-|---|---|---|---|---|---|---|---|---|---|---|
+| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | SeACo | Granite | Parakeet | Kyutai |
+|---|---|---|---|---|---|---|---|---|---|
 | `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
 | `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
