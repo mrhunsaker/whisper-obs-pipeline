@@ -162,6 +162,8 @@ The common CLI provides a consistent interface, but each wrapper applies only op
 
 | Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | SeACo | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
+| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | SeACo | Granite | Parakeet | Kyutai |
+|---|---|---|---|---|---|---|---|---|---|
 | `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
 | `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
