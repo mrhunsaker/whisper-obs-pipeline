@@ -2,7 +2,7 @@
 
 The `translate` application registers **nine Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine.
+The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained as an abandoned reference integration. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine. See [Future ASR candidates](future-engines.md) for the Qwen history and Voxtral as a possible future local Transformers engine.
 
 The application defaults to English. Whisper and VibeVoice support automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
