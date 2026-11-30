@@ -83,7 +83,7 @@ uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
 
 The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra also installs `pytorch-triton-rocm` from the same ROCm index, which supplies the Triton compiler/runtime build compatible with ROCm PyTorch.
 
-**Windows users:** use the default `uv sync` for NVIDIA CUDA/CPU support, or `uv sync --extra cpu` for CPU-only wheels. Do not select the `rocm` extra on native Windows.
+**Windows users:** use the default `uv sync` for NVIDIA CUDA/CPU support, or `uv sync --extra cpu` for CPU-only wheels. If you choose the `cpu` extra, also pass `--extra cpu` to later `uv run` commands (for example, `uv run --extra cpu translate "$HOME\Videos\recordings"`). Do not select the `rocm` extra on native Windows.
 
 **Important for ROCm users:** uv syncs the project environment for each `uv run`. Pass `--extra rocm` to every `uv run` command, not just the initial `uv sync`; otherwise uv removes the ROCm wheels and restores the default PyPI PyTorch packages. Alternatively, use `uv run --no-sync` after a successful ROCm sync.
 
