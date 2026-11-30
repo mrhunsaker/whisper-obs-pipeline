@@ -192,7 +192,8 @@ uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/vibevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
-uv run scripts/canary_qwen_pipeline.py RECORDING_OR_DIR\nuv run scripts/seaco_pipeline.py RECORDING_OR_DIR --language zh
+uv run scripts/canary_qwen_pipeline.py RECORDING_OR_DIR
+uv run scripts/seaco_pipeline.py RECORDING_OR_DIR --language zh
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
