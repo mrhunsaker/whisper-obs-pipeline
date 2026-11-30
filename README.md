@@ -136,7 +136,7 @@ They exercise orchestration and output behavior with synthetic media and stubs, 
 
 - [Installation](docs/getting-started/installation.md) · [Quick start](docs/getting-started/quickstart.md)
 - [Pipeline internals](docs/guide/pipeline.md) · [Codebase tour](docs/guide/codebase.md)
-- [Model-by-model guide](docs/guide/engines.md) · [Fusion algorithm](docs/guide/fusion.md)
+- [Model-by-model guide](docs/guide/engines.md) · [Future ASR candidates (Qwen and Voxtral)](docs/guide/future-engines.md) · [Fusion algorithm](docs/guide/fusion.md)
 - [Comparison](docs/guide/comparing.md) · [Output files](docs/guide/outputs.md)
 - [Configuration](docs/reference/configuration.md) · [Troubleshooting](docs/help/troubleshooting.md)
 
