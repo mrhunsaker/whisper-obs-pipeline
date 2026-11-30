@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Verify that uv installed ROCm builds of torch/torchaudio and no NVIDIA/CUDA baggage.
 
-    uv run scripts/check_rocm.py
+    uv run --extra rocm scripts/check_rocm.py
+
+The same extra must be supplied to later `uv run` commands (for example, `uv run --extra rocm translate ...`) unless using `--no-sync`.
 
 Exit code 0 = good; 1 = something resolved to a CPU/CUDA wheel (it prints what and why).
 """
@@ -58,6 +60,6 @@ if problems:
     print("PROBLEMS:")
     for p in problems:
         print("  -", p)
-    print("\nFix: ensure you are syncing with `uv sync --extra rocm` (not `--extra cpu`), then remove any stale lockfile and re-resolve with `uv lock --upgrade-package torch && uv sync`.")
+    print("\nFix: run `uv sync --extra rocm`, then run this check as `uv run --extra rocm scripts/check_rocm.py`. Keep `--extra rocm` on subsequent `uv run` commands; otherwise uv syncs the default PyPI environment and replaces the ROCm wheels.")
     sys.exit(1)
 print("OK: ROCm torch + torchaudio, no CUDA packages.")
