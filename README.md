@@ -3,7 +3,7 @@
 [![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
 [![Docs](https://mrhunsaker.github.io/whisper-obs-pipeline/)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
 
-A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
+A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper and SeACo-Paraformer, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
 [MRH] Okay, I'm opening the worksheet now.
