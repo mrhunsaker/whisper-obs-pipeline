@@ -29,7 +29,7 @@ uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). Extras can be combined when their dependency requirements resolve; choose only one of `cpu` and `rocm`. The `canary-qwen` extra cannot be combined with either explicit `cpu` or `rocm` wheel-source extra because NeMo's CUDA PyTorch index conflicts with those indexes. Use the default PyPI PyTorch source for Canary-Qwen. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. SeACo-Paraformer is an optional toolkit engine and can be installed with `uv sync --extra seaco`. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
@@ -87,7 +87,7 @@ uv run translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mappin
 uv run translate DIR --prompt "NVDA, JAWS, ARIA"           # vocabulary hint
 ```
 
-The main command accepts a folder and scans it non-recursively. The legacy `scripts/qwen_pipeline.py` file is retained but is not registered or installed as part of the shared runtime; its `qwen-asr` dependency pins Transformers to 4.57.6. Canary-Qwen is a separate NeMo-backed ASR engine and does not use that legacy package. Use `--judge qwen` only for the separate fusion LLM role. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
+The main command accepts a folder and scans it non-recursively. The legacy `scripts/qwen_pipeline.py` file is retained but is not registered or installed as part of the shared runtime; its `qwen-asr` dependency pins Transformers to 4.57.6. Use `--judge qwen` only for the separate fusion LLM role. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
 
 ## Output layout
 
@@ -101,7 +101,7 @@ demo.final.srt           matching timed captions
 demo/
   audio/mic.wav          16 kHz mono microphone
   audio/nvda.wav         16 kHz mono screen reader
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/, canary-qwen/, seaco/]
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/, seaco/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
   compare.md              human-readable comparison
@@ -118,7 +118,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), VibeVoice (context), Granite Speech (keyword list), Canary-Qwen (task prompt) and SeACo-Paraformer (contextual hotwords). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. SeACo is Mandarin-only; Canary-Qwen uses the optional NeMo runtime. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), VibeVoice (context), Granite Speech (keyword list) and SeACo-Paraformer (contextual hotwords). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. SeACo is Mandarin-only. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 
