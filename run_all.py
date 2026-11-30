@@ -58,6 +58,7 @@ import preprocess  # noqa: E402
 STEPS = ("preprocess", "transcribe", "compare", "fuse")
 
 
+ANSI_BLUE = "\033[34m"
 ANSI_YELLOW = "\033[33m"
 ANSI_GREEN = "\033[32m"
 ANSI_RED = "\033[31m"
@@ -78,11 +79,12 @@ def log(*a) -> None:
 def step_banner(number: int, name: str, description: str) -> None:
     """Print a consistent, easy-to-scan banner before a major pipeline step."""
     width = 88
+    use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
     log()
-    log("=" * width)
-    log(f"STEP {number}/4 | {name.upper()}")
-    log(description)
-    log("=" * width)
+    log(colorize("=" * width, ANSI_BLUE, enabled=use_color))
+    log(colorize(f"STEP {number}/4 | {name.upper()}", ANSI_BLUE, enabled=use_color))
+    log(colorize(description, ANSI_BLUE, enabled=use_color))
+    log(colorize("=" * width, ANSI_BLUE, enabled=use_color))
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
