@@ -1,6 +1,6 @@
 # Speech engines and models
 
-The `translate` application registers **ten Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper and SeACo-Paraformer. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **nine Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
 The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine.
 
@@ -18,7 +18,6 @@ The application defaults to English. Whisper and VibeVoice support automatic lan
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `vibevoice` | `microsoft/VibeVoice-ASR-HF` | VibeVoice-ASR, multilingual long-form | Transformers 5.3+ | ROCm/CPU not model-tested | 60 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `seaco` (optional) | `iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404` | Mandarin SeACo-Paraformer | FunASR toolkit | CPU/GPU toolkit backend | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
@@ -35,7 +34,6 @@ The hard chunk limit is a safety bound per inference call. The shared segmentati
 | Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
 | VibeVoice-ASR | 5.3.0 | Native Transformers implementation |
 | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
-| SeACo-Paraformer | Not applicable | FunASR toolkit with contextual hotwords; Mandarin-only |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
 | Legacy Qwen3-ASR wrapper | Exactly 4.57.6 | `qwen-asr==0.0.6` pins this exact version; it is not installed or registered by this project |
 
@@ -133,16 +131,6 @@ Granite is prompt-conditioned, so prompt wording is part of the input and can af
 - **Processor detail:** Audio is supplied using the named `audio=` parameter because the processor's first positional parameter is images. The processor's batch is moved to the model device without coercing every tensor to the text model's dtype. In particular, the Mimi codec input remains float32 to match its float32 convolution biases.
 - **Options:** Supports temperature, max-new-tokens, threads and seed. It has no prompt or beam-search input in this wrapper.
 
-## SeACo-Paraformer — `seaco` (optional)
-
-- **Checkpoint:** `iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404`, a Mandarin contextual-biasing Paraformer.
-- **Code:** `scripts/seaco_pipeline.py`.
-- **Runtime:** FunASR toolkit `AutoModel`; this is not the native Fun-ASR-Nano Transformers export.
-- **Installation:** Optional dependency: `uv sync --extra seaco`.
-- **Hotwords:** The shared dictionary is sent through FunASR's singular `hotword` argument as a whitespace-separated string.
-- **Language:** Mandarin-only. Run it explicitly with `--engines seaco --language zh`; it is excluded from default English runs.
-- **Qualification:** Model loading and GPU/ROCm inference have not been validated in this project.
-
 ## Why use several models?
 
 Fusion benefits from different systems making different errors. Different architectures, training data and decoding implementations can supply genuinely different candidate readings. Several similar checkpoints can still help, but correlated errors reduce the value of another vote.
@@ -153,22 +141,21 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 | Candidate | Dictionary / context capability | Compatibility and decision |
 |---|---|---|
-| **SeACo-Paraformer** | Native contextual hotwords | **Added as optional** for Mandarin recognition; excluded from default English runs. |
 
 
 ## Shared option support
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | SeACo | Granite | Parakeet | Kyutai |
+| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
 | `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Hotword | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
+| `--temperature` | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | Yes | Yes | No | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
 | Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No |
 
 
@@ -182,7 +169,6 @@ uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/vibevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
-uv run scripts/seaco_pipeline.py RECORDING_OR_DIR --language zh
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
