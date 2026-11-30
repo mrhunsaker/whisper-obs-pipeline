@@ -2347,14 +2347,10 @@ rocm = [
     { name = "torch", version = "2.9.1+rocm6.3", source = { registry = "https://download.pytorch.org/whl/rocm6.3" }, marker = "sys_platform == 'linux'" },
     { name = "torchaudio", version = "2.9.1+rocm6.3", source = { registry = "https://download.pytorch.org/whl/rocm6.3" }, marker = "sys_platform == 'linux'" },
 ]
-seaco = [
-    { name = "funasr", marker = "sys_platform == 'linux' or (extra == 'extra-20-whisper-obs-pipeline-cpu' and extra == 'extra-20-whisper-obs-pipeline-rocm')" },
-]
 
 [package.metadata]
 requires-dist = [
     { name = "accelerate", specifier = ">=1.12.0" },
-    { name = "funasr", marker = "extra == 'seaco'", specifier = ">=1.2.6" },
     { name = "gs", specifier = ">=1.1.1" },
     { name = "librosa", specifier = ">=0.11.0" },
     { name = "numpy", specifier = ">=1.26,<3" },
@@ -2373,4 +2369,4 @@ requires-dist = [
     { name = "torchaudio", marker = "extra == 'cpu'", specifier = ">=2.6.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "whisper-obs-pipeline", extra = "cpu" } },
     { name = "transformers", specifier = ">=5.17.0" },
 ]
-provides-extras = ["cpu", "rocm", "seaco"]
+provides-extras = ["cpu", "rocm"]
