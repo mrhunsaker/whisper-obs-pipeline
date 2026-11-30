@@ -6,18 +6,28 @@ This guide installs the Python `translate` application. The original whisper.cpp
 
 | Requirement | Required? | Purpose |
 |---|---|---|
-| Linux x86-64 | Supported target of the configured environment | Python ASR pipeline and accelerator wheels |
+| Windows 10/11 or Linux x86-64 | Supported for the Python pipeline | Python ASR pipeline and accelerator wheels |
 | Python 3.12 or later | Yes | Runtime for the Python pipeline and current ASR engines |
 | `uv` | Yes | Creates the virtual environment and resolves dependencies |
 | `ffmpeg` | Yes | Extracts audio streams and optionally remuxes MKV to MP4 |
-| AMD GPU with compatible ROCm driver | Optional | Accelerates PyTorch engines when the ROCm extra is installed |
+| AMD GPU with compatible ROCm driver | Optional, Linux only | Accelerates PyTorch engines when the ROCm extra is installed |
 | NVIDIA GPU with compatible CUDA driver | Optional | Accelerates PyTorch engines with standard PyPI PyTorch wheels |
 | Internet access on first use | Usually | Downloads model weights and tokenizer/processor files |
 | Disk space | Yes | Python packages, model caches and extracted WAV files |
 
-Parakeet is CPU-only in this implementation. The default PyTorch distribution comes from PyPI; choose the `cpu` extra for CPU-only wheels or `rocm` for AMD ROCm wheels. For AMD GPU permissions, the `amdgpu` driver and access to the `render` and `video` groups are typically required. See [AMD GPU and ROCm](../hardware/rocm.md).
+The Python `translate` application supports Windows 10/11 and Linux. The standalone whisper.cpp Bash script and its shell smoke test are Linux/WSL workflows, not native PowerShell commands. Parakeet is CPU-only in this implementation. The default PyTorch distribution comes from PyPI and can use NVIDIA CUDA where a compatible Windows/Linux build and driver are present; choose the `cpu` extra for CPU-only wheels or `rocm` for AMD ROCm on Linux. Native Windows AMD ROCm is not supported by this project. For AMD GPU permissions on Linux, the `amdgpu` driver and access to the `render` and `video` groups are typically required. See [AMD GPU and ROCm](../hardware/rocm.md).
 
 ## Install ffmpeg
+
+=== "Windows 10/11 (PowerShell)"
+
+    Install FFmpeg with WinGet:
+
+    ```powershell
+    winget install --id Gyan.FFmpeg.Shared --exact
+    ```
+
+    Open a new terminal and verify `ffmpeg -version` works.
 
 === "Debian / Ubuntu"
 
@@ -46,13 +56,13 @@ ffmpeg -version | head -1
 
 ## Install uv
 
-Follow the [official uv installation guide](https://docs.astral.sh/uv/getting-started/installation/). On Linux, the installer is:
+Follow the [official uv installation guide](https://docs.astral.sh/uv/getting-started/installation/). On Windows PowerShell, use:
 
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-Start a new shell if necessary so `uv` is on your `PATH`.
+On Linux, use `curl -LsSf https://astral.sh/uv/install.sh | sh`. Start a new terminal if necessary so `uv` is on your `PATH`.
 
 ## Clone and synchronize the project
 
@@ -64,7 +74,7 @@ cd whisper-obs-pipeline
 uv sync
 ```
 
-Choose an explicit accelerator build when needed:
+Choose an explicit accelerator build when needed (the ROCm option is Linux-only):
 
 ```bash
 uv sync --extra cpu    # CPU-only PyTorch wheels
@@ -72,6 +82,8 @@ uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
 ```
 
 The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra also installs `pytorch-triton-rocm` from the same ROCm index, which supplies the Triton compiler/runtime build compatible with ROCm PyTorch.
+
+**Windows users:** use the default `uv sync` for NVIDIA CUDA/CPU support, or `uv sync --extra cpu` for CPU-only wheels. Do not select the `rocm` extra on native Windows.
 
 **Important for ROCm users:** uv syncs the project environment for each `uv run`. Pass `--extra rocm` to every `uv run` command, not just the initial `uv sync`; otherwise uv removes the ROCm wheels and restores the default PyPI PyTorch packages. Alternatively, use `uv run --no-sync` after a successful ROCm sync.
 
