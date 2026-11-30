@@ -23,7 +23,7 @@ cpu = ["torch>=2.6.0", "torchaudio>=2.6.0"]
 rocm = [
     "torch>=2.6.0",
     "torchaudio>=2.6.0",
-    "pytorch-triton-rocm>=3.3",
+    "pytorch-triton-rocm>=3.3,<3.6",
 ]
 # Optional SeACo toolkit backend shares the base PyTorch installation.
 seaco = ["funasr>=1.2.6"]
