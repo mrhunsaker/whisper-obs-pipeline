@@ -2,9 +2,8 @@
 """Transcribe OBS multitrack recordings with NVIDIA Parakeet TDT 0.6B v2 (English, ONNX Runtime).
 
 Why ONNX and not PyTorch: Parakeet's PyTorch loaders need either NeMo or a Transformers 5.x
-release, and this project is pinned to transformers==4.57.6 (plus a ROCm torch that NeMo
-would try to replace). onnx-asr runs the same weights with no PyTorch and no version
-conflict. It is CPU-only here (no ROCm execution provider is installed), and still fast:
+release. This project uses ONNX Runtime to keep Parakeet independent of the shared PyTorch/ROCm
+stack. It is CPU-only here (no ROCm execution provider is installed), and still fast:
 the 0.6B model is many times faster than real time on a modern laptop CPU.
 
 Model:    nemo-parakeet-tdt-0.6b-v2 (English only, CC-BY-4.0): the right pick when every
