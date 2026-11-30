@@ -311,6 +311,7 @@ def configure_env(args: argparse.Namespace) -> None:
     """Must run BEFORE torch is imported."""
     if args.gpu_index is not None:
         os.environ["HIP_VISIBLE_DEVICES"] = str(args.gpu_index)
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu_index)
     if args.hsa_override:
         os.environ["HSA_OVERRIDE_GFX_VERSION"] = args.hsa_override
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
