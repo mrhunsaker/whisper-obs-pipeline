@@ -11,7 +11,7 @@ This project is designed for software demonstrations in which a person speaks wh
 [MRH] I will change the first option.
 ```
 
-The Python application registers eleven speech-recognition engines: eight core engines run by default, with optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer available. Distil is a Whisper-family comparison; Canary-Qwen and SeACo use separate toolkits. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
+The Python application registers ten speech-recognition engines: eight core engines run by default, with optional Distil-Whisper and SeACo-Paraformer available. Distil is a Whisper-family comparison; SeACo uses the FunASR toolkit. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
 ## Start here
 
@@ -47,10 +47,9 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
 | `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `distil` (optional) | Distil-Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback |
-| `canary-qwen` (optional) | NVIDIA Canary-Qwen 2.5B | NeMo SpeechLM2 | NVIDIA GPU / CPU fallback; AMD unverified |
 | `seaco` (optional) | SeACo-Paraformer | FunASR toolkit | Mandarin-only; GPU/CPU toolkit path |
 
-These are the eight default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all eleven registered engines with `--engines all`. Canary-Qwen and SeACo-Paraformer are optional toolkit-backed engines. The legacy `scripts/qwen_pipeline.py` file remains in the repository but Qwen is not registered or invoked by `translate`. The original whisper.cpp implementation is not one of the eleven registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the eight default engines registered for `translate`. `distil` is also registered but excluded from the default set because it is derived from Whisper and would otherwise give that model family an extra fusion vote. Run it with `--engines distil`, or run all ten registered engines with `--engines all`. SeACo-Paraformer is an optional toolkit-backed engine. The legacy `scripts/qwen_pipeline.py` file remains in the repository but Qwen is not registered or invoked by `translate`. The original whisper.cpp implementation is not one of the eleven registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 
