@@ -58,7 +58,6 @@ if problems:
     print("PROBLEMS:")
     for p in problems:
         print("  -", p)
-    print("\nFix: make sure [tool.uv.sources] maps torch, torchaudio and pytorch-triton-rocm to the "
-          "pytorch-rocm index, then `uv lock --upgrade-package torch && uv sync`.")
+    print("\nFix: ensure you are syncing with `uv sync --extra rocm` (not `--extra cpu`), then remove any stale lockfile and re-resolve with `uv lock --upgrade-package torch && uv sync`.")
     sys.exit(1)
 print("OK: ROCm torch + torchaudio, no CUDA packages.")
