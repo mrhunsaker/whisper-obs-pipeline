@@ -232,12 +232,9 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         defn = engine_registry.ENGINES[tag]
         width = 88
         use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
-        if use_color:
-            for stream in (sys.stdout, sys.stderr):
-                stream.write(ANSI_YELLOW)
-                stream.flush()
-        log("=" * width)
-        log(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}")
+        log(colorize("=" * width, ANSI_YELLOW, enabled=use_color))
+        log(colorize(f"ENGINE {index}/{len(tags)} | {tag.upper()} | {defn.note}",
+                     ANSI_YELLOW, enabled=use_color))
         log("=" * width)
         t0 = time.time()
         exit_code = 1
@@ -256,10 +253,6 @@ def step_transcribe(a, files, tags, health=None) -> list[str]:
         else:
             log(f"ENGINE RESULT | {tag} | OK | {elapsed}s")
         log("-" * width)
-        if use_color:
-            for stream in (sys.stdout, sys.stderr):
-                stream.write(ANSI_RESET)
-                stream.flush()
         if not ok and a.stop_on_error:
             break
     return failed
@@ -379,7 +372,7 @@ def main(argv=None) -> int:
     t = int(time.time() - t0)
     if failures:
         detail = f" | problems: {', '.join(failures)}"
-        statement = f"FAILURE | finished in {t // 60}m{t % 60:02d}s{detail}"
+        statement = f"ERRORS | finished in {t // 60}m{t % 60:02d}s{detail}"
         print(colorize(statement, ANSI_RED), flush=True)
         return 1
     statement = f"SUCCESS | finished in {t // 60}m{t % 60:02d}s"
