@@ -73,6 +73,8 @@ uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
 
 The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra also installs `pytorch-triton-rocm` from the same ROCm index, which supplies the Triton compiler/runtime build compatible with ROCm PyTorch.
 
+**Important for ROCm users:** uv syncs the project environment for each `uv run`. Pass `--extra rocm` to every `uv run` command, not just the initial `uv sync`; otherwise uv removes the ROCm wheels and restores the default PyPI PyTorch packages. Alternatively, use `uv run --no-sync` after a successful ROCm sync.
+
 The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`.
 
 SeACo is an opt-in toolkit engine and can be combined with CPU, NVIDIA/PyPI or ROCm installations:
@@ -86,7 +88,7 @@ For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`. 
 Only run this check after installing the `rocm` extra:
 
 ```bash
-uv run scripts/check_rocm.py
+uv run --extra rocm scripts/check_rocm.py
 ```
 
 A correct installation ends with:
@@ -107,11 +109,18 @@ The test uses synthetic media and stub engines. It checks orchestration, output 
 
 ## First model run
 
-From the repository root:
+From the repository root, for a default PyPI install:
 
 ```bash
 uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
+```
+
+For a ROCm install, retain the extra:
+
+```bash
+uv run --extra rocm translate ~/Videos/recordings --dry-run
+uv run --extra rocm translate ~/Videos/recordings
 ```
 
 The first inference for each checkpoint downloads its model files into the Hugging Face cache (normally `~/.cache/huggingface`). The defaults are public checkpoints and do not require a Hugging Face access token. The first run can therefore take substantial time and disk space. Later runs reuse the cache.
