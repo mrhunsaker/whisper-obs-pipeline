@@ -29,7 +29,6 @@ ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
     EngineDef("funasr", "python", "funasr_pipeline.py", (), "Fun-ASR-Nano 0.8B (multilingual, prompt + keywords)"),
     EngineDef("vibevoice", "python", "vibevoice_pipeline.py", (), "Microsoft VibeVoice-ASR (multilingual, prompt-capable)"),
     EngineDef("nemotron", "python", "nemotron_pipeline.py", (), "NVIDIA Nemotron 3.5 ASR 0.6B (40 locales)", False),
-    EngineDef("seaco", "python", "seaco_pipeline.py", (), "SeACo-Paraformer (Mandarin, contextual hotwords)", True, False),
     EngineDef("distil", "python", "distil_pipeline.py", (),
               "Distil-Whisper large-v3 (English, prompt-capable, optional)", True, False),
 ]}
@@ -39,4 +38,4 @@ DEFAULT_TAGS = [tag for tag, definition in ENGINES.items() if definition.default
 
 # Prior used ONLY to break ties and as a fallback. Similar Whisper-family checkpoints are kept
 # below the more architecturally distinct engines; priority never overrides a strict majority.
-PRIORITY = ["granite41", "granite", "nemotron", "funasr", "vibevoice", "seaco", "parakeet", "kyutai", "whisper", "distil"]
+PRIORITY = ["granite41", "granite", "nemotron", "funasr", "vibevoice", "parakeet", "kyutai", "whisper", "distil"]
