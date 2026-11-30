@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Native Windows support for the Python `translate` application, with NVIDIA CUDA or CPU execution; Linux retains NVIDIA CUDA, AMD ROCm and CPU options.
+
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
 - Eight default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, Microsoft VibeVoice-ASR, NVIDIA Nemotron 3.5 ASR.
 - Optional `distil` engine using Distil-Whisper large-v3. It is English-only, shares Whisper's initial-prompt vocabulary support, and is excluded from the default vote because it is a distilled Whisper-family sibling.
