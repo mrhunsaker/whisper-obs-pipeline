@@ -1,6 +1,6 @@
 # Installation
 
-This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the nine core Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
+This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the eight default Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
 
 ## Requirements
 
@@ -63,7 +63,9 @@ uv sync
 
 `uv sync` creates the project environment and resolves the dependencies declared in `pyproject.toml`; it refreshes `uv.lock` when the declared constraints change. After a lock refresh is committed, `uv sync --locked` can be used for a strict reproducible install. The project uses a ROCm-specific PyTorch package index for `torch`, `torchaudio` and `pytorch-triton-rocm`; installing a generic PyPI build can silently remove AMD GPU support.
 
-The dependency set requires Transformers 5.24.1 or later, Accelerate, librosa and the ONNX ASR runtime. Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`. Do not independently replace the ROCm PyTorch packages.
+The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`. Do not independently replace the ROCm PyTorch packages.
+
+Two additional engines use optional toolkit dependencies. Install SeACo-Paraformer with `uv sync --extra seaco`; install Canary-Qwen with `uv sync --extra canary-qwen`. Canary-Qwen's NeMo Speech backend requires PyTorch 2.7 or later and is documented for NVIDIA GPUs; AMD ROCm support is not established. SeACo is Mandarin-only. Neither optional backend is included in the default engine run.
 
 ## Verify the PyTorch / ROCm installation
 

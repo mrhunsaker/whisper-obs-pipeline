@@ -25,7 +25,8 @@ ENGINE_SCRIPTS = [
     ("funasr_pipeline", "Fun-ASR-Nano"),
     ("vibevoice_pipeline", "Microsoft VibeVoice-ASR"),
     ("nemotron_pipeline", "NVIDIA Nemotron 3.5 ASR"),
-    ("canary_pipeline", "NVIDIA Canary-1B-v2"),
+    ("canary_qwen_pipeline", "NVIDIA Canary-Qwen 2.5B (NeMo)"),
+    ("seaco_pipeline", "FunASR SeACo-Paraformer"),
     ("whisper_pipeline", "OpenAI Whisper (PyTorch)"),
     ("parakeet_pipeline", "NVIDIA Parakeet TDT"),
     ("kyutai_pipeline", "Kyutai STT"),
@@ -96,7 +97,7 @@ def build() -> str:
     # ---- engine scripts: common options once, per-engine differences in a table ----------------
     md += ["## Engine scripts", "",
            "`granite_pipeline.py`, `whisper_pipeline.py`, `funasr_pipeline.py`, `vibevoice_pipeline.py`, "
-           "`nemotron_pipeline.py`, `canary_pipeline.py`, `parakeet_pipeline.py` and `kyutai_pipeline.py` share one command line. `run_all.py` calls them for you; run one directly "
+           "`nemotron_pipeline.py`, `canary_qwen_pipeline.py`, `seaco_pipeline.py`, `parakeet_pipeline.py` and `kyutai_pipeline.py` share one command line. `run_all.py` calls them for you; run one directly "
            "to work with a single engine.", ""]
     neutral = common.ModelSpec(key="engine", default_model_id="(engine default)", default_chunk_s=30.0,
                                load=lambda *a: None, infer=lambda *a: ("", None))

@@ -9,16 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
-- Nine default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, Microsoft VibeVoice-ASR, NVIDIA Nemotron 3.5 ASR and NVIDIA Canary-1B-v2.
+- Eight default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, Microsoft VibeVoice-ASR, NVIDIA Nemotron 3.5 ASR.
 - Optional `distil` engine using Distil-Whisper large-v3. It is English-only, shares Whisper's initial-prompt vocabulary support, and is excluded from the default vote because it is a distilled Whisper-family sibling.
-- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, VibeVoice uses context, and Granite uses a keyword list; Fun-ASR, Parakeet, Kyutai, Nemotron and Canary do not accept vocabulary hints.
+- Optional Canary-Qwen 2.5B NeMo integration and Mandarin SeACo-Paraformer integration using the FunASR toolkit.
+- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Fun-ASR uses prompt plus keywords, VibeVoice uses context, Granite uses a keyword list, Canary-Qwen uses task prompting and SeACo uses hotwords; Parakeet, Kyutai and Nemotron do not accept vocabulary hints.
 - One shared set of decoding options on the Python engines and `translate`: `--language`, `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--no-speech-threshold`, `--logprob-threshold` and `--compression-ratio-threshold`. Each engine maps supported options to its native interface and reports unsupported options.
 - Per-track agreement fusion with a constrained LLM tie-breaker, an auditable decision JSON, comparison reports, ROCm detection and CPU fallback.
 - MkDocs documentation covering installation, usage, model runtimes, codebase internals, fusion, outputs, configuration, troubleshooting and development.
 
 ### Changed
 
-- The default `translate` engine set is the nine core models. `--engines all` includes optional Distil-Whisper; `--engines distil` runs it by itself. The legacy Qwen wrapper remains on disk but is no longer registered or installed as a dependency.
+- The default `translate` engine set is eight core models. `--engines all` includes optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer; `--engines distil` runs Distil by itself. The legacy Qwen wrapper remains on disk but is no longer registered or installed as a dependency.
 - ASR engines run sequentially in separate subprocesses so each can release GPU memory before the next model loads.
 - Outputs are stored under `<recording>/<engine>/`, with extracted audio under `<recording>/audio/`; final TXT/SRT deliverables sit beside the source recording.
 - The original whisper.cpp Bash pipeline remains a separate standalone application and is not part of the Python `translate` registry.

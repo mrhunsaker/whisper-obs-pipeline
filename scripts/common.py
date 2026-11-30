@@ -17,8 +17,8 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt vocabulary hint for engines that support one (whisper, distil, vibevoice,
-          granite). Parakeet, Kyutai, Nemotron and Canary skip it. Override with
+          --prompt hint for Whisper, Distil, Fun-ASR (prompt + keywords), VibeVoice, Granite,
+          Canary-Qwen and SeACo-Paraformer (hotwords). Parakeet, Kyutai and Nemotron skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """
 from __future__ import annotations
@@ -153,7 +153,7 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
                    help="beam-search width; 1 = greedy. Default: the engine's own")
     g.add_argument("--prompt", default=None,
                    help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
-                        "not an instruction. Whisper: initial prompt; Fun-ASR: context and keywords; VibeVoice: context; Granite: keyword list. "
+                        "not an instruction. Whisper: initial prompt; Fun-ASR: free-form prompt + keywords; VibeVoice: context; Granite: keyword list; Canary-Qwen: task prompt; SeACo: hotwords. "
                         "Default: the terms of .dictionary in the repo root, when that file exists")
     g.add_argument("--dictionary", default=str(DEFAULT_DICTIONARY),
                    help=f"vocabulary file, one term per line, '#' comments (default {DEFAULT_DICTIONARY}); "

@@ -1,8 +1,8 @@
 # Speech engines and models
 
-The `translate` application registers **ten Python ASR engines**: nine core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **eleven Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment now targets `transformers>=5.24.1`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Qwen remains available as an optional *fusion judge* (`--judge qwen`); that is a separate causal-language-model role, not a registered ASR engine.
+The shared environment now targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Canary-Qwen is a separate NeMo model and does not use the legacy `qwen-asr` package. Qwen remains available as an optional *fusion judge* (`--judge qwen`); that is a separate causal-language-model role, not a registered ASR engine.
 
 The application defaults to English. Whisper and VibeVoice support automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
@@ -18,7 +18,8 @@ The application defaults to English. Whisper and VibeVoice support automatic lan
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `vibevoice` | `microsoft/VibeVoice-ASR-HF` | VibeVoice-ASR, multilingual long-form | Transformers 5.3+ | ROCm/CPU not model-tested | 60 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `canary` | `nvidia/canary-1b-v2` | Canary-1B-v2, 25 European languages | Transformers 5.24+ | CPU fallback; ROCm not validated | 30 s |
+| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | Canary-Qwen 2.5B SpeechLM2 | NeMo | NVIDIA GPU / CPU fallback; AMD unverified | 30 s |
+| `seaco` (optional) | `iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404` | Mandarin SeACo-Paraformer | FunASR toolkit | CPU/GPU toolkit backend | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
@@ -35,11 +36,12 @@ The hard chunk limit is a safety bound per inference call. The shared segmentati
 | Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
 | VibeVoice-ASR | 5.3.0 | Native Transformers implementation |
 | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
-| Canary-1B-v2 | 5.24.1 | Current stable Transformers documentation includes the model |
+| Canary-Qwen 2.5B | Not applicable | NeMo SpeechLM2 / SALM; not a Transformers model |
+| SeACo-Paraformer | Not applicable | FunASR toolkit with contextual hotwords; Mandarin-only |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
 | Legacy Qwen3-ASR wrapper | Exactly 4.57.6 | `qwen-asr==0.0.6` pins this exact version; it is not installed or registered by this project |
 
-The project minimum is set to `transformers>=5.24.1`, the lowest stable line covering the Canary integration used here. This also satisfies the documented minimums for Fun-ASR, VibeVoice and Nemotron. It removes the Qwen package's exact 4.57.6 constraint. The project still uses its existing ROCm PyTorch source; the new model wrappers have not been exercised with real weights on the target AMD GPU.
+The shared Transformers minimum is `transformers>=5.17.0`, the highest documented minimum among the Transformers-based candidates. Canary-Qwen uses the separate NeMo runtime and SeACo uses FunASR; install their optional extras with `uv sync --extra canary-qwen` or `uv sync --extra seaco`. The legacy Qwen package's exact 4.57.6 constraint is not part of the shared dependencies. The project still uses its existing ROCm PyTorch source; the new model wrappers have not been exercised with real weights on the target AMD GPU.
 
 ## Whisper — `whisper`
 
@@ -56,7 +58,7 @@ The project minimum is set to `transformers>=5.24.1`, the lowest stable line cov
 
 - **Checkpoint:** `distil-whisper/distil-large-v3`, an English-only 756M-parameter distillation of Whisper large-v3.
 - **Code:** `scripts/distil_pipeline.py`, reusing the shared Whisper model loading, prompt construction, decoding and timestamp implementation in `scripts/whisper_pipeline.py`.
-- **Transformers compatibility:** The official model card supports Transformers 4.39 and later, so it is compatible with the project's 5.24.1 minimum.
+- **Transformers compatibility:** The official model card supports Transformers 4.39 and later, so it is compatible with the project's 5.17.0 minimum.
 - **Vocabulary:** Supports the same `.dictionary` and `--prompt` path as Whisper. Terms are encoded as Whisper initial-prompt token IDs and capped at 224 tokens.
 - **Timestamps:** Uses Whisper's timestamped output chunks.
 - **Language:** English only. The wrapper forces English when `--language auto` is requested and rejects explicit non-English languages.
@@ -68,7 +70,7 @@ The project minimum is set to `transformers>=5.24.1`, the lowest stable line cov
 - **Code:** `scripts/funasr_pipeline.py`.
 - **Runtime:** Native Transformers `AutoProcessor` and `AutoModelForSpeechSeq2Seq`; no FunASR toolkit or remote Python code is used.
 - **Transformers:** Requires 5.17.0 or later. The wrapper pins the official HF model revision used in the upstream quickstart.
-- **Vocabulary:** The native Transformers processor does not expose a keyword/hotword or contextual-prompt argument, so this wrapper does not receive the shared dictionary. The separate FunASR toolkit path has hotword support but requires a different runtime and remote code, so it is not used here.
+- **Vocabulary:** The native Transformers processor accepts both a free-form `prompt` and a `keywords` list. The shared `.dictionary` terms are passed as contextual prompt text and parsed into the native keyword list.
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
 
@@ -92,15 +94,15 @@ The project minimum is set to `transformers>=5.24.1`, the lowest stable line cov
 - **Output:** This adapter returns decoded text; streaming caches and timestamp alignment are not currently retained in the pipeline's output.
 - **Qualification:** The wrapper has smoke-level import coverage only; actual model loading and ROCm execution remain to be tested.
 
-## NVIDIA Canary-1B-v2 — `canary`
+## NVIDIA Canary-Qwen 2.5B — `canary-qwen` (optional)
 
-- **Checkpoint:** `nvidia/canary-1b-v2`, multilingual ASR/translation for 25 European languages.
-- **Code:** `scripts/canary_pipeline.py`.
-- **Transformers:** Included in current Transformers 5.24.1 documentation and uses the native `AutoProcessor` / `AutoModelForSpeechSeq2Seq` interface.
-- **Task:** The processor constructs a transcription request with source and target language set to the same value.
-- **Vocabulary:** The documented transcription request does not expose a general keyword-list interface; this engine skips the dictionary.
-- **Timestamps:** Decoder output does not include segment timestamps. NeMo Forced Aligner is a separate component and is not installed by this project.
-- **Qualification:** The upstream model card's supported hardware list is NVIDIA GPU architectures. The wrapper has not been validated on AMD ROCm; CPU fallback remains available.
+- **Checkpoint:** `nvidia/canary-qwen-2.5b`, a 2.5B SpeechLM2/SALM model.
+- **Code:** `scripts/canary_qwen_pipeline.py`.
+- **Runtime:** NVIDIA NeMo `SALM.from_pretrained`; this is not a Transformers model.
+- **Installation:** Optional NeMo Speech extra: `uv sync --extra canary-qwen`. The current upstream NeMo Speech project requires PyTorch 2.7 or later; CPU inference is possible but slow.
+- **Prompting:** Uses the model's audio-locator token in a task prompt. The shared dictionary is appended as vocabulary guidance.
+- **Output:** Generated token IDs are decoded through the model tokenizer; word-level timestamps are not retained.
+- **Qualification:** The upstream model is documented for NVIDIA GPU architectures. ROCm/AMD support is not established; CPU fallback remains available. This wrapper has smoke-level coverage only, not real model inference.
 
 ## Granite Speech — `granite` and `granite41`
 
@@ -138,6 +140,16 @@ Granite is prompt-conditioned, so prompt wording is part of the input and can af
 - **Processor detail:** Audio is supplied using the named `audio=` parameter because the processor's first positional parameter is images. The processor's batch is moved to the model device without coercing every tensor to the text model's dtype. In particular, the Mimi codec input remains float32 to match its float32 convolution biases.
 - **Options:** Supports temperature, max-new-tokens, threads and seed. It has no prompt or beam-search input in this wrapper.
 
+## SeACo-Paraformer — `seaco` (optional)
+
+- **Checkpoint:** `iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404`, a Mandarin contextual-biasing Paraformer.
+- **Code:** `scripts/seaco_pipeline.py`.
+- **Runtime:** FunASR toolkit `AutoModel`; this is not the native Fun-ASR-Nano Transformers export.
+- **Installation:** Optional dependency: `uv sync --extra seaco`.
+- **Hotwords:** The shared dictionary is sent through FunASR's singular `hotword` argument as a whitespace-separated string.
+- **Language:** Mandarin-only. Run it explicitly with `--engines seaco --language zh`; it is excluded from default English runs.
+- **Qualification:** Model loading and GPU/ROCm inference have not been validated in this project.
+
 ## Why use several models?
 
 Fusion benefits from different systems making different errors. Different architectures, training data and decoding implementations can supply genuinely different candidate readings. Several similar checkpoints can still help, but correlated errors reduce the value of another vote.
@@ -148,27 +160,27 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 | Candidate | Dictionary / context capability | Compatibility and decision |
 |---|---|---|
-| **Canary-Qwen** | Model/task prompting; not the same checkpoint as Canary-1B-v2 | **Not added.** The Canary-Qwen path previously evaluated uses a NeMo-oriented stack; this project adds the separate native Transformers Canary-1B-v2 checkpoint instead. |
-| **SeACo-Paraformer** | Native contextual hotwords | **Not selected for this English-first workflow.** The published contextual Paraformer checkpoint is aimed primarily at Mandarin; revisit for a Chinese-language workflow. |
+| **Canary-Qwen** | Text task prompting through NeMo SALM | **Added as optional** because it uses a separate NeMo runtime and its published hardware targets are NVIDIA GPUs. |
+| **SeACo-Paraformer** | Native contextual hotwords | **Added as optional** for Mandarin recognition; excluded from default English runs. |
 
-The models added here are the candidates from the earlier review that now have a documented native Transformers path compatible with the 5.24.1 minimum. Model weights have not been downloaded or exercised in this change. Validate actual GPU inference, transcript quality and memory on the same representative recordings before treating any new engine as production-verified.
+Fun-ASR, VibeVoice and Nemotron use the shared Transformers runtime. Canary-Qwen and SeACo-Paraformer are integrated through their separate toolkits. Model weights have not been downloaded or exercised in this change. Validate actual GPU inference, transcript quality and memory on the same representative recordings before treating any new engine as production-verified.
 
 ## Shared option support
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Canary | Granite | Parakeet | Kyutai |
-|---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Source language | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | No | Context | No | No | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No |
+| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Canary-Qwen | SeACo | Granite | Parakeet | Kyutai |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Prompt only | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
+| `--temperature` | Yes | Yes | Yes | Yes | No | No | No | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | Yes | Yes | No | No | No | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Task prompt | Hotword | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No | No |
 
-The default engine set excludes `distil`; `--engines all` includes it. `--engines default` is the same as the nine core engines. See the generated [CLI reference](../reference/cli.md) for the full command options. Model-specific options are shown by each script's `--help`.
+The default engine set excludes `distil`, `canary-qwen` and `seaco`; `--engines all` includes all optional engines. `--engines default` runs the eight core engines. See the generated [CLI reference](../reference/cli.md) for the full command options. Model-specific options are shown by each script's `--help`.
 
 ## Run an engine directly
 
@@ -180,13 +192,13 @@ uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/vibevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
-uv run scripts/canary_pipeline.py RECORDING_OR_DIR
+uv run scripts/canary_qwen_pipeline.py RECORDING_OR_DIR\nuv run scripts/seaco_pipeline.py RECORDING_OR_DIR --language zh
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
 ```
 
-The legacy `scripts/qwen_pipeline.py` is intentionally retained but is not in the engine registry. It requires its own isolated environment with `qwen-asr` and Transformers 4.57.6; do not install that package into the shared environment.
+The legacy `scripts/qwen_pipeline.py` is intentionally retained but is not in the engine registry. It requires its own isolated environment with `qwen-asr` and Transformers 4.57.6; do not install that package into the shared environment. Canary-Qwen is a different model and uses NeMo.
 
 Use `--tag` when running more than one checkpoint through the same script, otherwise the outputs would share a directory.
 

@@ -3,7 +3,7 @@
 [![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
 [![Docs](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/docs.yml/badge.svg)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
 
-A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares nine core speech-recognition engines by default, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
+A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
 [MRH] Okay, I'm opening the worksheet now.
@@ -27,7 +27,7 @@ uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
@@ -44,13 +44,13 @@ This program does not diarize a mixed waveform. The two sources must already be 
 ## Four processing stages
 
 1. **Preprocess:** ffmpeg extracts the selected tracks as mono 16 kHz WAV files and can remux MKV to MP4 without re-encoding.
-2. **Transcribe:** nine core ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper can be selected explicitly.
+2. **Transcribe:** eight default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper can be selected explicitly.
 3. **Compare:** calculate WER/CER against reference text when supplied; otherwise measure inter-engine disagreement.
 4. **Fuse:** align words, accept consensus and strict-majority readings, and use a constrained language model when no strict majority exists.
 
 The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file.
 
-## The nine default Python ASR engines
+## The eight default Python ASR engines
 
 | Tag | Default checkpoint | Runtime | Device |
 |---|---|---|---|
@@ -59,20 +59,21 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `vibevoice` | `microsoft/VibeVoice-ASR-HF` | Transformers 5.3+ | ROCm/CPU not model-tested |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
-| `canary` | `nvidia/canary-1b-v2` | Transformers 5.24+ | CPU fallback; ROCm not validated |
 | `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | ROCm GPU, CPU fallback |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | ROCm GPU, CPU fallback |
+| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | NeMo SpeechLM2 | NVIDIA GPU / CPU fallback; AMD unverified |
+| `seaco` (optional) | SeACo-Paraformer (Mandarin) | FunASR toolkit | Optional, Mandarin-only |
 
-`distil` is an optional tenth registered engine. It is English-only, accepts the same dictionary prompt as Whisper, and is excluded from the default set because it is a Whisper-family sibling rather than an independent model family. Use `--engines distil` to run it alone or `--engines all` to run all ten registered engines. The original `scripts/whisperCPPPipeline.sh` is a separate standalone workflow, not an engine in `translate`. Read [Speech engines](docs/guide/engines.md) for each model's behavior, supported options and constraints.
+`distil`, `canary-qwen` and `seaco` are optional registered engines. Distil is an English-only Whisper-family sibling and is excluded from the default vote; Canary-Qwen uses NeMo, while SeACo is Mandarin-only and uses FunASR. `--engines all` runs all eleven registered engines. The original `scripts/whisperCPPPipeline.sh` is a separate standalone workflow, not an engine in `translate`. Read [Speech engines](docs/guide/engines.md) for each model's behavior, supported options and constraints.
 
 ## Common commands
 
 ```bash
-uv run translate DIR                                      # all stages and nine core engines
+uv run translate DIR                                      # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
-uv run translate DIR --engines all                        # all ten registered engines
+uv run translate DIR --engines all                        # all eleven registered engines
 uv run translate DIR --engines funasr,granite41,parakeet    # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
@@ -84,7 +85,7 @@ uv run translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mappin
 uv run translate DIR --prompt "NVDA, JAWS, ARIA"           # vocabulary hint
 ```
 
-The main command accepts a folder and scans it non-recursively. The legacy `scripts/qwen_pipeline.py` file is retained but is not registered or installed as part of the shared runtime; its `qwen-asr` dependency pins Transformers to 4.57.6. Use `--judge qwen` only for the separate fusion LLM role. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
+The main command accepts a folder and scans it non-recursively. The legacy `scripts/qwen_pipeline.py` file is retained but is not registered or installed as part of the shared runtime; its `qwen-asr` dependency pins Transformers to 4.57.6. Canary-Qwen is a separate NeMo-backed ASR engine and does not use that legacy package. Use `--judge qwen` only for the separate fusion LLM role. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
 
 ## Output layout
 
@@ -98,7 +99,7 @@ demo.final.srt           matching timed captions
 demo/
   audio/mic.wav          16 kHz mono microphone
   audio/nvda.wav         16 kHz mono screen reader
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ canary/ [distil/ when selected]
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ vibevoice/ nemotron/ [optional: distil/, canary-qwen/, seaco/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
   compare.md             human-readable comparison
@@ -115,7 +116,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper (the same Whisper initial-prompt path), VibeVoice (context) and Granite Speech (a keyword list). Fun-ASR, Parakeet, Kyutai, Nemotron and Canary have no vocabulary input and skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), VibeVoice (context), Granite Speech (keyword list), Canary-Qwen (task prompt) and SeACo-Paraformer (contextual hotwords). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. SeACo is Mandarin-only; Canary-Qwen uses the optional NeMo runtime. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 

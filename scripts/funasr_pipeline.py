@@ -2,7 +2,7 @@
 """Fun-ASR-Nano through its native Transformers export.
 
 Checkpoint: FunAudioLLM/Fun-ASR-Nano-2512-hf (English, Chinese and Japanese).
-Requires Transformers >=5.17.0. The native HF export does not expose a dictionary/hotword argument and does not include the original checkpoint's CTC timestamps/diarization.
+Requires Transformers >=5.17.0. The native HF processor accepts both a free-form prompt and a keywords list. The HF export does not include the original checkpoint's CTC timestamps/diarization.
 The upstream GPU validation is CUDA-specific; ROCm behavior must be checked locally.
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import common
 from common import SR, ModelSpec, run
 
-SUPPORTS = frozenset({"language", "temperature", "beam_size", "max_new_tokens", "threads", "seed"})
+SUPPORTS = frozenset({"language", "temperature", "beam_size", "prompt", "max_new_tokens", "threads", "seed"})
 REVISION = "d93b302ee7fd505e1b3576120fc142fc6f7820e1"
 
 
@@ -34,9 +34,12 @@ def infer(bundle, wav, device, args):
     language = common.language_code(args.language)
     if language == "auto":
         language = None
+    keywords = [term.strip() for term in (args.prompt or "").split(",") if term.strip()]
     inputs = processor.apply_transcription_request(
         audio=wav,
         language=language,
+        prompt=args.prompt or None,
+        keywords=keywords or None,
         processor_kwargs={
             "return_tensors": "pt",
             "audio_kwargs": {"sampling_rate": SR},
