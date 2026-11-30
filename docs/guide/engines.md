@@ -90,7 +90,6 @@ The hard chunk limit is a safety bound per inference call. The shared segmentati
 - **Qualification:** The wrapper has smoke-level import coverage only; actual model loading and ROCm execution remain to be tested.
 
 
-- **Code:** `scripts/canary_qwen_pipeline.py`.
 - **Runtime:** NVIDIA NeMo `SALM.from_pretrained`; this is not a Transformers model.
 - **Prompting:** Uses the model's audio-locator token in a task prompt. The shared dictionary is appended as vocabulary guidance.
 - **Output:** Generated token IDs are decoded through the model tokenizer; word-level timestamps are not retained.
@@ -180,7 +179,6 @@ uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/vibevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
-uv run scripts/canary_qwen_pipeline.py RECORDING_OR_DIR
 uv run scripts/seaco_pipeline.py RECORDING_OR_DIR --language zh
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
