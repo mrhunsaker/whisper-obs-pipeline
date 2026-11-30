@@ -1,8 +1,6 @@
 # Speech engines and models
 
-The `translate` application registers **eleven Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment now targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained for reference/manual use in a separate 4.57.6 environment. Canary-Qwen is a separate NeMo model and does not use the legacy `qwen-asr` package. Qwen remains available as an optional *fusion judge* (`--judge qwen`); that is a separate causal-language-model role, not a registered ASR engine.
 
 The application defaults to English. Whisper and VibeVoice support automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
@@ -18,7 +16,6 @@ The application defaults to English. Whisper and VibeVoice support automatic lan
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `vibevoice` | `microsoft/VibeVoice-ASR-HF` | VibeVoice-ASR, multilingual long-form | Transformers 5.3+ | ROCm/CPU not model-tested | 60 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `canary-qwen` (optional) | `nvidia/canary-qwen-2.5b` | Canary-Qwen 2.5B SpeechLM2 | NeMo | NVIDIA GPU / CPU fallback; AMD unverified | 30 s |
 | `seaco` (optional) | `iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404` | Mandarin SeACo-Paraformer | FunASR toolkit | CPU/GPU toolkit backend | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
@@ -36,12 +33,10 @@ The hard chunk limit is a safety bound per inference call. The shared segmentati
 | Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
 | VibeVoice-ASR | 5.3.0 | Native Transformers implementation |
 | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
-| Canary-Qwen 2.5B | Not applicable | NeMo SpeechLM2 / SALM; not a Transformers model |
 | SeACo-Paraformer | Not applicable | FunASR toolkit with contextual hotwords; Mandarin-only |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
 | Legacy Qwen3-ASR wrapper | Exactly 4.57.6 | `qwen-asr==0.0.6` pins this exact version; it is not installed or registered by this project |
 
-The shared Transformers minimum is `transformers>=5.17.0`, the highest documented minimum among the Transformers-based candidates. Canary-Qwen uses the separate NeMo runtime and SeACo uses FunASR; install their optional extras with `uv sync --extra canary-qwen` or `uv sync --extra seaco`. The legacy Qwen package's exact 4.57.6 constraint is not part of the shared dependencies. The project still uses its existing ROCm PyTorch source; the new model wrappers have not been exercised with real weights on the target AMD GPU.
 
 ## Whisper — `whisper`
 
@@ -94,12 +89,9 @@ The shared Transformers minimum is `transformers>=5.17.0`, the highest documente
 - **Output:** This adapter returns decoded text; streaming caches and timestamp alignment are not currently retained in the pipeline's output.
 - **Qualification:** The wrapper has smoke-level import coverage only; actual model loading and ROCm execution remain to be tested.
 
-## NVIDIA Canary-Qwen 2.5B — `canary-qwen` (optional)
 
-- **Checkpoint:** `nvidia/canary-qwen-2.5b`, a 2.5B SpeechLM2/SALM model.
 - **Code:** `scripts/canary_qwen_pipeline.py`.
 - **Runtime:** NVIDIA NeMo `SALM.from_pretrained`; this is not a Transformers model.
-- **Installation:** Optional NeMo Speech extra: `uv sync --extra canary-qwen`. The current upstream NeMo Speech project requires PyTorch 2.7 or later; CPU inference is possible but slow.
 - **Prompting:** Uses the model's audio-locator token in a task prompt. The shared dictionary is appended as vocabulary guidance.
 - **Output:** Generated token IDs are decoded through the model tokenizer; word-level timestamps are not retained.
 - **Qualification:** The upstream model is documented for NVIDIA GPU architectures. ROCm/AMD support is not established; CPU fallback remains available. This wrapper has smoke-level coverage only, not real model inference.
@@ -160,27 +152,23 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 | Candidate | Dictionary / context capability | Compatibility and decision |
 |---|---|---|
-| **Canary-Qwen** | Text task prompting through NeMo SALM | **Added as optional** because it uses a separate NeMo runtime and its published hardware targets are NVIDIA GPUs. |
 | **SeACo-Paraformer** | Native contextual hotwords | **Added as optional** for Mandarin recognition; excluded from default English runs. |
 
-Fun-ASR, VibeVoice and Nemotron use the shared Transformers runtime. Canary-Qwen and SeACo-Paraformer are integrated through their separate toolkits. Model weights have not been downloaded or exercised in this change. Validate actual GPU inference, transcript quality and memory on the same representative recordings before treating any new engine as production-verified.
 
 ## Shared option support
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Canary-Qwen | SeACo | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Prompt only | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | Yes | No | No | No | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | Yes | No | No | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Task prompt | Hotword | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No | No |
+| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
+| `--temperature` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Hotword | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No |
 
-The default engine set excludes `distil`, `canary-qwen` and `seaco`; `--engines all` includes all optional engines. `--engines default` runs the eight core engines. See the generated [CLI reference](../reference/cli.md) for the full command options. Model-specific options are shown by each script's `--help`.
 
 ## Run an engine directly
 
@@ -199,7 +187,6 @@ uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
 ```
 
-The legacy `scripts/qwen_pipeline.py` is intentionally retained but is not in the engine registry. It requires its own isolated environment with `qwen-asr` and Transformers 4.57.6; do not install that package into the shared environment. Canary-Qwen is a different model and uses NeMo.
 
 Use `--tag` when running more than one checkpoint through the same script, otherwise the outputs would share a directory.
 
