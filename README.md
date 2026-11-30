@@ -24,9 +24,11 @@ cd whisper-obs-pipeline
 uv sync                         # PyPI PyTorch (NVIDIA CUDA / CPU fallback)
 # OR: uv sync --extra cpu       # CPU-only PyTorch wheels
 # OR: uv sync --extra rocm      # AMD ROCm 6.3 PyTorch wheels
-uv run --extra rocm scripts/check_rocm.py # Linux only; after installing --extra rocm
-uv run translate ~/Videos/recordings --dry-run
-uv run translate ~/Videos/recordings
+uv run --extra rocm scripts/check_rocm.py # Linux ROCm verification
+# Linux ROCm runs must retain the extra:
+uv run --extra rocm translate ~/Videos/recordings --dry-run
+uv run --extra rocm translate ~/Videos/recordings
+# For default Windows / NVIDIA / CPU installs, omit --extra rocm and use a Windows folder path.
 ```
 
 The first run downloads model files from Hugging Face. Later runs reuse the local cache. SeACo-Paraformer is an optional toolkit engine and can be installed with `uv sync --extra seaco`. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
