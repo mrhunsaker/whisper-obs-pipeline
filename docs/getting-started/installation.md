@@ -71,7 +71,7 @@ uv sync --extra cpu    # CPU-only PyTorch wheels
 uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
 ```
 
-The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. ROCm selection is limited to the PyTorch and torchaudio wheels; Triton is not declared as a separate project dependency.
+The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra also installs `pytorch-triton-rocm` from the same ROCm index, which supplies the Triton compiler/runtime build compatible with ROCm PyTorch.
 
 The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`.
 
@@ -79,7 +79,7 @@ SeACo is an opt-in toolkit engine and can be combined with CPU, NVIDIA/PyPI or R
 
 - `uv sync --extra seaco`: SeACo-Paraformer through FunASR (Mandarin-only).
 
-For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`.
+For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`. Keep `pytorch-triton-rocm` on the ROCm index; do not replace it with the generic PyPI `triton` package.
 
 ## Verify the PyTorch / ROCm installation
 

@@ -34,7 +34,7 @@ uv sync --extra rocm
 uv run scripts/check_rocm.py
 ```
 
-The `rocm` extra selects PyTorch and torchaudio from the ROCm 6.3 index. It is mutually exclusive with the `cpu` extra. The default installation uses PyPI PyTorch; use `uv sync --extra cpu` for CPU-only wheels.
+The `rocm` extra selects PyTorch, torchaudio, and `pytorch-triton-rocm` from the ROCm 6.3 index. The Triton package is required for ROCm workloads that use Triton kernels; it must come from the ROCm index, not generic PyPI. The extra is mutually exclusive with the `cpu` extra. The default installation uses PyPI PyTorch; use `uv sync --extra cpu` for CPU-only wheels.
 
 The check prints the torch version, whether it is a HIP build, whether a GPU is usable, each device's name and memory, and runs a small matrix multiplication on the GPU. It also lists any NVIDIA/CUDA packages that ended up installed. It exits 1 and explains the problem if:
 
@@ -52,11 +52,13 @@ The accelerator-specific package sources are declared in `pyproject.toml` and se
 rocm = [
     "torch>=2.6.0",
     "torchaudio>=2.6.0",
+    "pytorch-triton-rocm>=3.3",
 ]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-rocm", extra = "rocm" }]
 torchaudio = [{ index = "pytorch-rocm", extra = "rocm" }]
+pytorch-triton-rocm = { index = "pytorch-rocm", extra = "rocm" }
 ```
 
 Then resolve and verify:
