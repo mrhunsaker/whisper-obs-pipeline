@@ -1,7 +1,7 @@
 [project]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-description = "Transcribe OBS multitrack recordings with eight default ASR engines plus optional Distil-Whisper, Canary-Qwen and SeACo-Paraformer and fuse labelled transcripts"
+description = "Transcribe OBS multitrack recordings with eight default ASR engines plus optional Distil-Whisper and SeACo-Paraformer and fuse labelled transcripts"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -25,9 +25,8 @@ rocm = [
     "torchaudio>=2.6.0",
     "pytorch-triton-rocm>=3.3",
 ]
-# Separate toolkit backends are opt-in. They share the base PyTorch installation.
+# Optional SeACo toolkit backend shares the base PyTorch installation.
 seaco = ["funasr>=1.2.6"]
-canary-qwen = ["nemo-toolkit[asr,speechlm2] @ git+https://github.com/NVIDIA-NeMo/Speech.git"]
 
 # `uv run translate ...` (alias: `uv run transcribe ...`) runs run_all.py's main().
 [project.scripts]
@@ -46,20 +45,7 @@ include = ["run_all.py", "scripts/*.py"]
 [tool.uv]
 package = true
 environments = ["sys_platform == 'linux'"]
-conflicts = [
-    [
-        { extra = "cpu" },
-        { extra = "rocm" },
-    ],
-    [
-        { extra = "cpu" },
-        { extra = "canary-qwen" },
-    ],
-    [
-        { extra = "rocm" },
-        { extra = "canary-qwen" },
-    ],
-]
+conflicts = [[{ extra = "cpu" }, { extra = "rocm" }]]
 
 [tool.uv.sources]
 # Accelerator-specific wheels are selected only when their extra is enabled.
