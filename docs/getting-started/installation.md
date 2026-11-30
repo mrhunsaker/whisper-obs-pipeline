@@ -137,11 +137,6 @@ uv run --extra rocm translate ~/Videos/recordings
 
 For a Windows install, use a PowerShell path such as `$HOME\Videos\recordings` with the default `uv run translate` command.
 
-```bash
-uv run --extra rocm translate ~/Videos/recordings --dry-run
-uv run --extra rocm translate ~/Videos/recordings
-```
-
 The first inference for each checkpoint downloads its model files into the Hugging Face cache (normally `~/.cache/huggingface`). The defaults are public checkpoints and do not require a Hugging Face access token. The first run can therefore take substantial time and disk space. Later runs reuse the cache.
 
 To change the cache location, set `HF_HOME`. To run offline after all required checkpoints have been cached, set `HF_HUB_OFFLINE=1`. See [Configuration and environment](../reference/configuration.md).
