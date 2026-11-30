@@ -38,7 +38,7 @@ uv run translate DIR --steps preprocess
 
 The orchestrator gets engine definitions from `scripts/engines.py`. The eight default registered tags are:
 
-`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `vibevoice` and `nemotron`. Optional tags are `distil`, `canary-qwen` and `seaco`.
+`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `vibevoice` and `nemotron`. Optional tags are `distil` and `seaco`.
 
 Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/funasr/`.
 
