@@ -78,7 +78,6 @@ def log(*a) -> None:
 def step_banner(number: int, name: str, description: str) -> None:
     """Print a consistent, easy-to-scan banner before a major pipeline step."""
     width = 88
-    use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
     log()
     log("=" * width)
     log(f"STEP {number}/4 | {name.upper()}")
