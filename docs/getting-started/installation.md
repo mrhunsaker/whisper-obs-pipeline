@@ -71,16 +71,15 @@ uv sync --extra cpu    # CPU-only PyTorch wheels
 uv sync --extra rocm   # AMD ROCm 6.3 PyTorch wheels
 ```
 
-The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The `canary-qwen` extra is also mutually exclusive with both `cpu` and `rocm`: NeMo Speech brings a CUDA-specific PyTorch index that cannot be resolved alongside either explicit accelerator wheel index. The project keeps PyTorch and torchaudio as shared dependencies so model/toolkit extras can reuse the same installation; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra adds `pytorch-triton-rocm` from the ROCm index.
+The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The project keeps PyTorch and torchaudio as shared dependencies; the selected extra changes only the wheel source. The base install uses PyPI. The ROCm extra adds `pytorch-triton-rocm` from the ROCm index.
 
 The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`.
 
-Toolkit engines are opt-in extras. SeACo can be combined with CPU, NVIDIA/PyPI or ROCm installations. Canary-Qwen must use the default PyPI PyTorch source; do not combine it with either explicit `cpu` or `rocm` extra:
+SeACo is an opt-in toolkit engine and can be combined with CPU, NVIDIA/PyPI or ROCm installations:
 
 - `uv sync --extra seaco`: SeACo-Paraformer through FunASR (Mandarin-only).
-- `uv sync --extra canary-qwen`: Canary-Qwen through NVIDIA NeMo SpeechLM2 (PyTorch 2.7+; NVIDIA GPU recommended, CPU inference possible but slow, AMD not validated).
 
-For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`; install Canary-Qwen with `uv sync --extra canary-qwen` (optionally also `--extra seaco`) using the default PyPI PyTorch source. For an explicit CPU-only install, omit `--extra canary-qwen`. NeMo Speech's upstream requirements specify Python 3.12+ and PyTorch 2.7+; selecting Canary-Qwen raises the resolved PyTorch version to satisfy that minimum.
+For example, an AMD install with SeACo is `uv sync --extra rocm --extra seaco`.
 
 ## Verify the PyTorch / ROCm installation
 
