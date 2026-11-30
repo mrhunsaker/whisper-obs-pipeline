@@ -13,6 +13,7 @@ recordings/
 *.compare.json
 *.pyc
 uv.lock
+run_all.cpython-312.pyc
 
 # A local whisper.cpp checkout, its build output and models
 whisper.cpp/
