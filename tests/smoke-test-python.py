@@ -308,8 +308,8 @@ with tempfile.TemporaryDirectory() as td:
           "Canary-Qwen is not registered")
     check(engines.ENGINES["funasr"].supports_prompt
           and engines.ENGINES["vibevoice"].supports_prompt
-          and not engines.ENGINES["nemotron"].supports_prompt
-          "dictionary forwarding follows each model's native prompt/hotword support")
+          and not engines.ENGINES["nemotron"].supports_prompt,
+          "dictionary forwarding follows supported prompt inputs")
     check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
           and "whisper" in engines.DEFAULT_TAGS,
           "distil is registered as an optional engine to avoid overweighting correlated Whisper votes")
