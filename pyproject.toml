@@ -52,6 +52,10 @@ conflicts = [
         { extra = "rocm" },
     ],
     [
+        { extra = "cpu" },
+        { extra = "canary-qwen" },
+    ],
+    [
         { extra = "rocm" },
         { extra = "canary-qwen" },
     ],

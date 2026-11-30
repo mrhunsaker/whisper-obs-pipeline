@@ -29,7 +29,7 @@ uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). Extras can be combined when their dependency requirements resolve; choose only one of `cpu` and `rocm`. The `rocm` and `canary-qwen` extras are mutually exclusive because NeMo's CUDA PyTorch index conflicts with the ROCm wheel index. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. Optional toolkit engines can be installed with `uv sync --extra seaco` (SeACo-Paraformer) or `uv sync --extra canary-qwen` (Canary-Qwen / NeMo). Extras can be combined when their dependency requirements resolve; choose only one of `cpu` and `rocm`. The `canary-qwen` extra cannot be combined with either explicit `cpu` or `rocm` wheel-source extra because NeMo's CUDA PyTorch index conflicts with those indexes. Use the default PyPI PyTorch source for Canary-Qwen. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
