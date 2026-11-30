@@ -128,7 +128,14 @@ uv run translate ~/Videos/recordings --dry-run
 uv run translate ~/Videos/recordings
 ```
 
-For a ROCm install, retain the extra:
+For a ROCm install on Linux, retain the extra:
+
+```bash
+uv run --extra rocm translate ~/Videos/recordings --dry-run
+uv run --extra rocm translate ~/Videos/recordings
+```
+
+For a Windows install, use a PowerShell path such as `$HOME\Videos\recordings` with the default `uv run translate` command.
 
 ```bash
 uv run --extra rocm translate ~/Videos/recordings --dry-run
@@ -150,4 +157,4 @@ git pull
 uv sync
 ```
 
-If the lockfile changes, `uv sync` updates the environment to match it. Re-run `uv run scripts/check_rocm.py` only when using the `rocm` extra.
+If the lockfile changes, `uv sync` updates the environment to match it. Re-run `uv run --extra rocm scripts/check_rocm.py` only when using the `rocm` extra.
