@@ -51,6 +51,14 @@ conflicts = [
         { extra = "cpu" },
         { extra = "rocm" },
     ],
+    [
+        { extra = "cpu" },
+        { extra = "canary-qwen" },
+    ],
+    [
+        { extra = "rocm" },
+        { extra = "canary-qwen" },
+    ],
 ]
 
 [tool.uv.sources]
