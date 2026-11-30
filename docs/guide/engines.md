@@ -149,14 +149,14 @@ The common CLI provides a consistent interface, but each wrapper applies only op
 
 | Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Mandarin-only (`zh`) | Prompt instruction | English-only | English-only |
+| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
 | `--beam-size` | Yes | Yes | Yes | Yes | No | Yes | No | No |
 | `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Keyword list | No | No |
 | `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
 | `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
 | `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No | No |
 
 
 ## Run an engine directly
