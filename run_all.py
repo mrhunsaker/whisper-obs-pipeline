@@ -138,11 +138,11 @@ def build_parser() -> argparse.ArgumentParser:
                         "[MRH]/[NVDA] interleaving, larger = more context per model call")
     g.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2), help="parallel ffmpeg jobs")
 
-    g = p.add_argument_group("AMD GPU (applies to every PyTorch engine and the fusion LLM)")
+    g = p.add_argument_group("GPU (applies to every PyTorch engine and the fusion LLM)")
     g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
-                   help="auto/gpu: ROCm GPU first, automatic CPU fallback; cpu: force CPU")
-    g.add_argument("--gpu-index", type=int, default=None, help="HIP_VISIBLE_DEVICES: pick the discrete GPU")
-    g.add_argument("--hsa-override", default=None, metavar="X.Y.Z", help="HSA_OVERRIDE_GFX_VERSION, e.g. 11.0.0")
+                   help="auto/gpu: use an available CUDA or ROCm GPU, with CPU fallback; cpu: force CPU")
+    g.add_argument("--gpu-index", type=int, default=None, help="select a GPU by index (CUDA_VISIBLE_DEVICES / HIP_VISIBLE_DEVICES)")
+    g.add_argument("--hsa-override", default=None, metavar="X.Y.Z", help="ROCm on Linux only: HSA_OVERRIDE_GFX_VERSION, e.g. 11.0.0")
     g.add_argument("--no-cpu-fallback", action="store_true")
 
     common.add_decoding_args(p)
