@@ -12,6 +12,7 @@ exclude_docs: |
 
 theme:
   name: material
+  variant: classic
   language: en
   # Full page loads keep screen-reader focus and page-title announcements predictable.
   features:
@@ -37,9 +38,6 @@ theme:
 
 plugins:
   - search
-  - gen-files:
-      scripts:
-        - tools/gen_cli_docs.py
 
 markdown_extensions:
   - admonition
