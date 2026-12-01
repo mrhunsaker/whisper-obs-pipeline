@@ -1,6 +1,6 @@
-"""Generate docs/reference/cli.md from the real argparse definitions (run by mkdocs-gen-files).
+"""Generate docs/reference/cli.md from the real argparse definitions before the docs build.
 
-The reference is built at documentation-build time, so it can never drift from the code.
+Zensical does not run arbitrary MkDocs plugins, so generate the Markdown file directly.
 Importing the scripts needs numpy and rapidfuzz only: torch and models are imported lazily.
 """
 from __future__ import annotations
@@ -10,8 +10,6 @@ import importlib
 import os
 import sys
 from pathlib import Path
-
-import mkdocs_gen_files
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT)]
@@ -118,7 +116,7 @@ def build() -> str:
     md += ["### Which engines apply which shared option", "",
            "Every engine accepts every shared option. \"ignored\" means the engine has no equivalent setting: "
            "it prints one notice and carries on. How each option maps onto each engine's own terminology is "
-           "described in [Speech engines](../guide/engines.md#shared-options-and-each-engines-own-terms).", "",
+           "described in [Speech engines](../guide/engines.md#shared-option-support).", "",
            *sup_rows, ""]
     md += ["### Per-engine defaults and extra options", "",
            "| Script | Default `--model-id` | Default `--chunk-s` | Extra options |", "|---|---|---|---|"]
@@ -156,6 +154,7 @@ def build() -> str:
     return "\n".join(md)
 
 
-with mkdocs_gen_files.open("reference/cli.md", "w") as f:
-    f.write(build())
-mkdocs_gen_files.set_edit_path("reference/cli.md", "tools/gen_cli_docs.py")
+output = ROOT / "docs" / "reference" / "cli.md"
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(build(), encoding="utf-8")
+print(f"Generated {output.relative_to(ROOT)}")
