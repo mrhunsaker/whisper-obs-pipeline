@@ -78,6 +78,13 @@ def infer(bundle, wav, device, args):
     if args.max_new_tokens:
         tuned["max_new_tokens"] = args.max_new_tokens
 
+    # Kyutai's generation path currently triggers TorchInductor/Triton compilation
+    # on ROCm. On some ROCm/Triton combinations, Inductor's launcher expects
+    # KernelMetadata.cluster_dims, which the installed Triton does not expose.
+    # Keep this engine on the GPU, but run its generation call in eager PyTorch.
+    # torch.compiler.disable() also prevents recursively-called model frames from
+    # being captured by Dynamo; other engine processes retain their normal settings.
+    @torch.compiler.disable
     def generate(opts):
         with torch.inference_mode():
             return model.generate(**inputs, **opts)
