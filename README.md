@@ -71,7 +71,7 @@ The fusion judge can only select one of the candidate strings produced by the AS
 ## Common commands
 
 ```bash
-uv run translate DIR                                      # all stages and eight default engines
+uv run translate DIR                                      # all stages and seven default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
 uv run translate DIR --engines all                        # all eight registered engines
 uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
