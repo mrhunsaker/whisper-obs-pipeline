@@ -1,10 +1,10 @@
 # Speech engines and models
 
-The `translate` application registers **nine Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **eight Python ASR engines**: seven core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
 The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained as an abandoned reference integration. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine. See [Future ASR candidates](future-engines.md) for the Qwen history and Voxtral as a possible future local Transformers engine.
 
-The application defaults to English. Whisper and VibeVoice support automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
+The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
 ## At a glance
 
@@ -16,7 +16,6 @@ The application defaults to English. Whisper and VibeVoice support automatic lan
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | Parakeet TDT transducer | `onnx-asr` + ONNX Runtime | CPU only | 20 s |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
-| `vibevoice` | `microsoft/VibeVoice-ASR-HF` | VibeVoice-ASR, multilingual long-form | Transformers 5.3+ | ROCm/CPU not model-tested | 60 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
@@ -24,7 +23,7 @@ The hard chunk limit is a safety bound per inference call. The shared segmentati
 
 ## Published Open ASR results
 
-The table below records the latest publicly surfaced Open ASR results I could verify for the checkpoints used by this project. Scores are **average word error rate (WER, %); lower is better**. A dash means no directly comparable score was located for that exact checkpoint.
+The table below records the latest publicly surfaced Open ASR results for the active checkpoints and selected excluded candidates. VibeVoice-ASR is included only as benchmark context, not as a registered engine.
 
 | Engine / checkpoint | Average WER | Published evaluation / snapshot | Notes |
 |---|---:|---|---|
@@ -38,7 +37,7 @@ The table below records the latest publicly surfaced Open ASR results I could ve
 | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | 7.88% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
 | [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) (optional) | — | No directly comparable current aggregate located | The model card reports separate short-/long-form evaluations and says it is within 0.2 WER points of Whisper on the ESB benchmark; those are not a substitute for a matching Open ASR aggregate |
 
-**Interpretation:** these are published reference scores, not a controlled head-to-head run of the exact wrappers and settings in this repository. The leaderboard has changed its dataset composition and scoring versions over time; the Granite 4.1, Kyutai, and VibeVoice figures above come from older model-card evaluations, so the numbers should not be treated as a strict ranking against the newer nine-set results. The models also differ in decoding settings, language coverage, and evaluation date. For a meaningful ranking on your recordings, use the same locally held-out reference set and the project's comparison report.
+**Interpretation:** these are published reference scores, not a controlled head-to-head run of the exact wrappers and settings in this repository. The leaderboard has changed its dataset composition and scoring versions over time; the Granite 4.1, Kyutai, and VibeVoice figures above come from older model-card evaluations, so the numbers should not be treated as a strict ranking against the newer nine-set results. VibeVoice-ASR is excluded from this 8 GB GPU-targeted project because its published BF16 checkpoint is approximately 16.7 GB, before inference overhead. The models also differ in decoding settings, language coverage, and evaluation date. For a meaningful ranking on your recordings, use the same locally held-out reference set and the project's comparison report.
 
 Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](https://github.com/huggingface/open_asr_leaderboard), [latest English short-form results dataset](https://huggingface.co/datasets/hf-audio/open-asr-leaderboard-results), [Granite 4.1 evaluation record](https://huggingface.co/ibm-granite/granite-speech-4.1-2b/blob/main/.eval_results/open_asr_leaderboard.yaml), [Kyutai model-card evaluation](https://huggingface.co/kyutai/stt-2.6b-en), [VibeVoice evaluation](https://huggingface.co/microsoft/VibeVoice-ASR-HF), and [Distil-Whisper model card](https://huggingface.co/distil-whisper/distil-large-v3).
 
@@ -53,7 +52,6 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 | Granite Speech 4.1 base | 4.52.1 | This registry uses the base 4.1 checkpoint, not the newer 4.1 Plus checkpoint |
 | Kyutai STT 2.6B | 4.53.0 | Native Transformers implementation |
 | Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
-| VibeVoice-ASR | 5.3.0 | Native Transformers implementation |
 | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
 | Legacy Qwen3-ASR wrapper | Exactly 4.57.6 | `qwen-asr==0.0.6` pins this exact version; it is not installed or registered by this project |
@@ -89,16 +87,6 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Vocabulary:** The native Transformers processor accepts both a free-form `prompt` and a `keywords` list. The shared `.dictionary` terms are passed as contextual prompt text and parsed into the native keyword list.
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
-
-## Microsoft VibeVoice-ASR — `vibevoice`
-
-- **Checkpoint:** `microsoft/VibeVoice-ASR-HF`, multilingual ASR with long-form context.
-- **Code:** `scripts/vibevoice_pipeline.py`.
-- **Transformers:** Requires 5.3.0 or later.
-- **Vocabulary:** The processor accepts a contextual prompt, so the shared dictionary is forwarded as context.
-- **Audio:** The wrapper resamples the common 16 kHz input to the model's 24 kHz input rate.
-- **Output:** VibeVoice can produce structured speaker/timestamp output. This adapter asks for transcription-only text because OBS microphone and screen-reader tracks are already separated; it does not currently preserve the model's speaker/timestamp structure in JSON.
-- **Qualification:** No real checkpoint inference has been run on the target AMD GPU.
 
 ## NVIDIA Nemotron 3.5 ASR — `nemotron`
 
@@ -168,16 +156,16 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | VibeVoice | Nemotron | Granite | Parakeet | Kyutai |
+| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Auto-detect | Locale / auto | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | Yes | No | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | Yes | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | Context | No | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No | No |
+| `--language` | Code / auto | English-only | ISO code | Locale / auto | Prompt instruction | English-only | English-only |
+| `--temperature` | Yes | Yes | Yes | No | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | Yes | No | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | No | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No |
 
 
 ## Run an engine directly
@@ -188,7 +176,6 @@ Each wrapper accepts a recording or a non-recursive folder:
 uv run scripts/whisper_pipeline.py RECORDING_OR_DIR
 uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
-uv run scripts/vibevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
