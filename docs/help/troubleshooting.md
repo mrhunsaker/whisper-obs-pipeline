@@ -35,6 +35,17 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 | `model not found: ...` | Download it with the command the message prints |
 | `no VAD model found` | A warning: add a Silero VAD model to reduce hallucinated text |
 
+## Model cache and offline mode
+
+| Message or symptom | Cause and fix |
+|---|---|
+| Offline mode reports that a model or file is not cached | Reconnect and run `uv run translate --download-models` with the same `--engines`, `--judge` and `--model-cache` values used for inference. Then retry with `--offline`. |
+| One engine works online but fails offline | That engine's exact checkpoint, revision, tokenizer or processor assets were not prefetched. Include the engine in `--download-models --engines ...`; Fun-ASR is fetched at the revision used by the adapter. |
+| Fusion fails offline although ASR engines load | The fusion judge is a separate model. Prefetch it with `--download-models --judge granite` (or `qwen`, `qwen-4b`, or its Hugging Face model ID). If you do not need LLM adjudication, use `--no-llm` for both prefetch and inference. |
+| Models were downloaded to a different cache | Pass the identical `--model-cache PATH` to prefetch and inference, or set `HF_HOME` consistently. The selected cache root contains a `hub` directory. |
+| `uv run` attempts network access before inference | `uv run` may synchronize the environment. Install dependencies while online, then use `uv run --no-sync translate DIR --offline` for a network-isolated execution. |
+| Parakeet is missing from a Hugging Face snapshot listing | Parakeet is cached through the `onnx-asr` loader, not as a normal Hugging Face repository snapshot. Re-run the prefetch command with `parakeet` included. |
+
 ## Transcription
 
 | Message or symptom | Cause and fix |
