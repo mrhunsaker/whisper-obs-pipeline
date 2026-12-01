@@ -4,8 +4,8 @@
 **Repository revision reviewed:** `main` at the time this page was added  
 **Purpose:** a practical inventory of the principal software, model checkpoints, and external tools used by this pipeline. It is intended to help identify third-party terms before changing the license of project-authored code or redistributing a build.
 
-> [!warning] Not legal advice; not a complete software bill of materials
-> This is a source-based inventory of the declared direct dependencies, registered model IDs, documented external tools, and documentation build stack. The current `uv.lock` contains 104 package records, including transitive packages and platform-specific variants. It does not contain a complete SPDX license expression for every resolved artifact. Those transitive packages, native libraries, wheel contents, and the exact FFmpeg/GPU binaries have not all been individually audited here. Do not treat this page as a legal clearance or a substitute for a generated SBOM and review of the exact artifacts you distribute.
+!!! warning "Not legal advice; not a complete software bill of materials"
+    This is a source-based inventory of the declared direct dependencies, registered model IDs, documented external tools, and documentation build stack. The current `uv.lock` contains 104 package records, including transitive packages and platform-specific variants. It does not contain a complete SPDX license expression for every resolved artifact. Those transitive packages, native libraries, wheel contents, and the exact FFmpeg/GPU binaries have not all been individually audited here. Do not treat this page as a legal clearance or a substitute for a generated SBOM and review of the exact artifacts you distribute.
 
 ## 1. Important distinction: the project license does not relicense dependencies
 
@@ -55,7 +55,7 @@ These packages are declared directly in `pyproject.toml`. The license column ref
 | [librosa](https://github.com/librosa/librosa) | Audio processing | ISC | [Upstream license](https://github.com/librosa/librosa/blob/main/LICENSE.md) |
 | [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | Transcript comparison and matching | MIT | [Upstream license](https://github.com/rapidfuzz/RapidFuzz/blob/main/LICENSE) |
 | [SoundFile](https://github.com/bastibe/python-soundfile) | WAV/audio file I/O | BSD-3-Clause | The native [libsndfile](https://github.com/libsndfile/libsndfile) library used underneath is LGPL-2.1-or-later; account for it when redistributing a bundled native binary. |
-| [PyTorch](https://github.com/pytorch/pytorch) | Model inference and tensor operations | BSD-3-Clause for the core project, with additional third-party licenses in the distribution | The upstream package declares a composite license expression and ships numerous third-party notices. Retain and review the license files included in the exact wheel. |
+| [PyTorch](https://github.com/pytorch/pytorch) | Model inference and tensor operations | BSD-3-Clause for the core project, with additional third-party licenses in the distribution | The upstream package declares a composite license expression covering Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, BSL-1.0, ISC, MIT, and Zlib components. Retain and review the license files included in the exact wheel; see the [upstream license metadata](https://github.com/pytorch/pytorch/blob/main/pyproject.toml) and [main license](https://github.com/pytorch/pytorch/blob/main/LICENSE). |
 | [torchaudio](https://github.com/pytorch/audio) | Audio feature extraction used by model adapters | BSD-2-Clause | Check the license files in the selected platform wheel. |
 | [Transformers](https://github.com/huggingface/transformers) | Loading ASR and fusion models | Apache-2.0 | [Upstream license](https://github.com/huggingface/transformers/blob/main/LICENSE) |
 
