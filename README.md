@@ -38,7 +38,7 @@ uv run --extra rocm translate ~/Videos/recordings
 # For default Windows / NVIDIA / CPU installs, omit --extra rocm and use a Windows folder path.
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. Use `--download-models` to prefetch selected engines and the fusion judge, `--offline` to prohibit network access during inference, and `--model-cache PATH` to choose a reusable cache root. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+Model files are normally downloaded from Hugging Face the first time an engine is loaded and then reused from the local cache. For a fully prepared offline workflow, install the Python environment first, prefetch every engine and the fusion judge you intend to use, then run with `--offline`. Use the same `--model-cache PATH` on both commands to keep the cache on a chosen drive. Model prefetching does not install Python packages or FFmpeg; those must already be installed before disconnecting from the network. See [Offline model setup](docs/getting-started/offline-models.md), [Installation](docs/getting-started/installation.md), and [Configuration](docs/reference/configuration.md).
 
 ## Required recording layout
 
@@ -74,6 +74,24 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
 
+
+## Model downloads, cache and offline runs
+
+Run these commands once while online, after `uv sync` has installed the environment:
+
+```bash
+uv run translate --download-models
+uv run translate --download-models --engines all --judge qwen
+```
+
+The first command prefetches the seven default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and caches Qwen3-1.7B for fusion. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
+
+```bash
+uv run translate --download-models --model-cache /data/wop-models
+uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
+```
+
+On Windows PowerShell, replace the Linux path with a Windows path, for example `D:\\ModelCache\\whisper-obs-pipeline`. If you omit `--model-cache`, the standard Hugging Face cache under your user profile is used. `--offline` makes Hugging Face model loading fail rather than reaching the network when a required file is missing. It does not install dependencies; complete `uv sync` and install FFmpeg before going offline.
 
 ## Common commands
 
