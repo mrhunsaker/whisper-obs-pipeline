@@ -481,6 +481,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hint-mic", default=HINTS["mic"], help="what the mic track contains (shown to the LLM)")
     p.add_argument("--hint-nvda", default=HINTS["nvda"], help="what the nvda track contains (shown to the LLM)")
     p.add_argument("--force", action="store_true")
+    p.add_argument("--offline", action="store_true",
+                   help="disable Hugging Face network access; the selected judge must already be cached")
+    p.add_argument("--model-cache", type=Path, default=None,
+                   help="Hugging Face cache root (sets HF_HOME before loading the judge)")
     g = p.add_argument_group("device (for the LLM)")
     g.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto")
     g.add_argument("--no-cpu-fallback", action="store_true")
