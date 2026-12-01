@@ -93,7 +93,7 @@ def build() -> str:
 
     # ---- engine scripts: common options once, per-engine differences in a table ----------------
     md += ["## Engine scripts", "",
-           "`granite_pipeline.py`, `whisper_pipeline.py`, `funasr_pipeline.py`, `vibevoice_pipeline.py`, "
+           "`granite_pipeline.py`, `whisper_pipeline.py`, `funasr_pipeline.py`, "
            "`nemotron_pipeline.py`, `parakeet_pipeline.py` and `kyutai_pipeline.py` share one command line. `run_all.py` calls them for you; run one directly "
            "to work with a single engine.", ""]
     neutral = common.ModelSpec(key="engine", default_model_id="(engine default)", default_chunk_s=30.0,
