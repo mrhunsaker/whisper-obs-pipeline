@@ -52,7 +52,20 @@ Distil-Whisper large-v3 is registered as an optional seventh engine. It is deriv
 uv run translate ~/Videos/recordings --engines all
 ```
 
-The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. Completed outputs are skipped; use `--force` to regenerate.
+The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. You can pre-download the selected engines and the fusion judge before taking the machine offline:
+
+```bash
+uv run translate --download-models
+uv run translate --download-models --engines all --judge qwen
+```
+
+Then run without network access:
+
+```bash
+uv run translate ~/Videos/recordings --offline
+```
+
+Use `--model-cache /path/to/model-cache` with both commands to keep the shared cache on a drive with sufficient space. The default is the Hugging Face cache under your user profile. The download command includes the default fusion judge; `--no-llm` omits it. Parakeet is warmed through its ONNX-ASR loader so its assets are cached too. Completed outputs are skipped; use `--force` to regenerate.
 
 ## 5. Understand the output
 
