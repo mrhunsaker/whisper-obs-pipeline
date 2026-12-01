@@ -302,12 +302,13 @@ with tempfile.TemporaryDirectory() as td:
     check("whispercpp" not in engines.ALL_TAGS, "run_all registry excludes the shell-based whisper.cpp engine")
     check("qwen" not in engines.ENGINES and (HERE / "scripts" / "qwen_pipeline.py").is_file(),
           "legacy Qwen wrapper is preserved but not registered as a runnable engine")
-    check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "vibevoice", "nemotron")),
+    check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "nemotron"))
+          and "vibevoice" not in engines.ALL_TAGS
+          and not (HERE / "scripts" / "vibevoice_pipeline.py").exists(),
           "new Transformers 5.x engines are part of the default engine set")
     check("canary-qwen" not in engines.ALL_TAGS,
           "Canary-Qwen is not registered")
     check(engines.ENGINES["funasr"].supports_prompt
-          and engines.ENGINES["vibevoice"].supports_prompt
           and not engines.ENGINES["nemotron"].supports_prompt,
           "dictionary forwarding follows supported prompt inputs")
     check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
@@ -327,7 +328,7 @@ with tempfile.TemporaryDirectory() as td:
     ALL_FLAGS = ["--language", "en", "--temperature", "0.3", "--beam-size", "4", "--prompt", "NVDA, JAWS",
                  "--max-new-tokens", "200", "--threads", "6", "--seed", "7", "--no-speech-threshold", "0.5",
                  "--logprob-threshold", "-1.0", "--compression-ratio-threshold", "2.4"]
-    for modname in ("qwen_pipeline", "funasr_pipeline", "vibevoice_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
+    for modname in ("qwen_pipeline", "funasr_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
         mod = importlib.import_module(modname)
         ns = common.build_parser(mod.SPEC).parse_args([str(folder), *ALL_FLAGS])
         check(ns.temperature == 0.3 and ns.beam_size == 4 and ns.prompt == "NVDA, JAWS" and ns.threads == 6
@@ -505,7 +506,7 @@ with tempfile.TemporaryDirectory() as td:
     for tag in ("nemotron", "parakeet", "kyutai"):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" not in cmd, f"run_all does not pass dictionary/prompt input to {tag}")
-    for tag in ("funasr", "vibevoice"):
+    for tag in ("funasr",):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" in cmd, f"run_all forwards vocabulary/context to {tag}")
 
