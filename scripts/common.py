@@ -1,4 +1,4 @@
-"""Shared plumbing for the model scripts (Whisper, Granite, Fun-ASR, VibeVoice, Nemotron, Canary, etc.).
+"""Shared plumbing for the model scripts (Whisper, Granite, Fun-ASR, Nemotron, Canary, etc.).
 
 Input   : OBS multitrack recordings. Audio stream 0 is the playback MIX and is never decoded
           or transcribed; stream 1 = mic, stream 2 = screen reader by default (the numbering of
@@ -17,7 +17,7 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt hint for Whisper, Distil, Fun-ASR (prompt + keywords), VibeVoice, Granite
+          --prompt hint for Whisper, Distil, Fun-ASR (prompt + keywords), Granite
           and Granite. Parakeet, Kyutai and Nemotron skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """
@@ -153,7 +153,7 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
                    help="beam-search width; 1 = greedy. Default: the engine's own")
     g.add_argument("--prompt", default=None,
                    help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
-                        "not an instruction. Whisper: initial prompt; Fun-ASR: free-form prompt + keywords; VibeVoice: context; Granite: keyword list. "
+                        "not an instruction. Whisper: initial prompt; Fun-ASR: free-form prompt + keywords; Granite: keyword list. "
                         "Default: the terms of .dictionary in the repo root, when that file exists")
     g.add_argument("--dictionary", default=str(DEFAULT_DICTIONARY),
                    help=f"vocabulary file, one term per line, '#' comments (default {DEFAULT_DICTIONARY}); "
