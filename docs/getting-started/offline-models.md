@@ -65,8 +65,8 @@ uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
 On Windows PowerShell:
 
 ```powershell
-uv run translate --download-models --model-cache "D:\\ModelCache\\whisper-obs-pipeline"
-uv run translate "$HOME\\Videos\\recordings" --offline --model-cache "D:\\ModelCache\\whisper-obs-pipeline"
+uv run translate --download-models --model-cache "D:\ModelCache\whisper-obs-pipeline"
+uv run translate "$HOME\Videos\recordings" --offline --model-cache "D:\ModelCache\whisper-obs-pipeline"
 ```
 
 The option sets `HF_HOME` to the chosen directory and `HF_HUB_CACHE` to its `hub` subdirectory. Use the exact same path for every command that needs those assets. If you move the cache, copy the complete directory tree, not isolated weight files.
