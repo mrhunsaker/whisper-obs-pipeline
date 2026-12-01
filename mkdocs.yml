@@ -1,7 +1,7 @@
 site_name: whisper-obs-pipeline
 site_description: >-
-  Local transcription of OBS multitrack recordings with six speech-recognition engines,
-  comparison, auditable agreement-based fusion and labelled captions.
+  Local transcription of OBS multitrack recordings with seven default speech-recognition engines,
+  model prefetching, offline inference, comparison, auditable fusion and labelled captions.
 site_url: https://mrhunsaker.github.io/whisper-obs-pipeline/
 repo_url: https://github.com/mrhunsaker/whisper-obs-pipeline
 repo_name: mrhunsaker/whisper-obs-pipeline
@@ -63,6 +63,7 @@ nav:
       - Installation: getting-started/installation.md
       - Building whisper.cpp: getting-started/whisper-cpp.md
       - Quick start: getting-started/quickstart.md
+      - Offline model setup: getting-started/offline-models.md
   - User guide:
       - Recording in OBS: guide/obs-recording.md
       - How the pipeline works: guide/pipeline.md
