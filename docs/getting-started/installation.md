@@ -154,7 +154,7 @@ uv run translate --download-models --model-cache /data/wop-models
 uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
 ```
 
-On Windows, use a Windows path such as `D:\\ModelCache\\whisper-obs-pipeline`. Once prefetching succeeds, `--offline` prevents Hugging Face Hub and Transformers from accessing the network. If a selected model or its supporting files are missing, loading fails instead of downloading them. This offline guarantee applies to model loading; `uv sync`, package installation, FFmpeg installation and OS-level dependencies must already be complete. See [Offline model setup](offline-models.md) and [Configuration and environment](../reference/configuration.md).
+On Windows, use a Windows path such as `D:\ModelCache\whisper-obs-pipeline`. Once prefetching succeeds, `--offline` prevents Hugging Face Hub and Transformers from accessing the network. If a selected model or its supporting files are missing, loading fails instead of downloading them. This offline guarantee applies to model loading; `uv sync`, package installation, FFmpeg installation and OS-level dependencies must already be complete. See [Offline model setup](offline-models.md) and [Configuration and environment](../reference/configuration.md).
 
 ## Optional: original whisper.cpp shell pipeline
 
