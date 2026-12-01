@@ -10,21 +10,21 @@ Different model families make different mistakes. Independent outputs provide ca
 
 ## Which models are actually run?
 
-The Python registry contains seven tags: `whisper`, `qwen`, `granite`, `granite41`, `parakeet`, `kyutai` and optional `distil`. The first six are the default set. Distil-Whisper large-v3 is English-only, accepts Whisper's dictionary prompt, and is excluded from the default set because it is derived from the same Whisper model family. Use `--engines distil` to run it alone or `--engines all` to run all seven. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
+The Python registry contains eight tags: `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron` and optional `distil`. The first seven are the default set. Distil-Whisper large-v3 is English-only, accepts Whisper's dictionary prompt, and is excluded from the default set because it is derived from the same Whisper model family. Use `--engines distil` to run it alone or `--engines all` to run all eight. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
 
 The original whisper.cpp Bash pipeline is a separate application, not an ASR engine in the Python registry.
 
 ## Do I have to run every engine?
 
-No. Use `--engines qwen,granite41,parakeet` to select a subset, or `--skip-engines whisper` to omit one from the default set. Three or more independent engines are preferable for useful strict-majority voting. Completed engine outputs are skipped on later runs, so you can add engines and re-run comparison and fusion.
+No. Use `--engines granite41,parakeet` to select a subset, or `--skip-engines whisper` to omit one from the default set. Three or more independent engines are preferable for useful strict-majority voting. Completed engine outputs are skipped on later runs, so you can add engines and re-run comparison and fusion.
 
 ## Which engines accept the dictionary?
 
-The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives contextual text; Granite receives a keyword list. Parakeet and Kyutai do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
+The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper and Granite. Whisper-family models receive initial-prompt token IDs; Granite receives a keyword list. Parakeet and Kyutai do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
 
 ## Why are some promising models not included?
 
-The shared environment pins `transformers==4.57.6`. Some newer models require Transformers 5.x, and installing them into the same environment would break the pinned model stack. Fun-ASR-Nano has a particularly attractive native `keywords` input, but its official Transformers export currently documents 5.17.0. VibeVoice-ASR and Nemotron 3.5 ASR also require 5.x. See [Other candidates evaluated](../guide/engines.md#other-candidates-evaluated).
+The shared environment pins `transformers==4.57.6`. Some newer models require Transformers 5.x, and installing them into the same environment would break the pinned model stack. Fun-ASR-Nano has a particularly attractive native `keywords` input, but its official Transformers export currently documents 5.17.0. Nemotron 3.5 ASR also requires 5.x. VibeVoice-ASR is excluded for the 8 GB GPU target: its published BF16 checkpoint is about 16.7 GB before runtime overhead. See [Other candidates evaluated](../guide/engines.md#other-candidates-evaluated).
 
 ## Does the program send audio or transcripts to a service?
 
