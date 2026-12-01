@@ -11,7 +11,7 @@ Examples:
 ```dotenv
 WOP_DEVICE=auto
 WOP_LANGUAGE=en
-WOP_ENGINES=qwen,granite41,parakeet,kyutai
+WOP_ENGINES=funasr,granite41,parakeet,kyutai
 WOP_TARGET_S=15
 WOP_JOBS=4
 WOP_JUDGE=granite
@@ -62,7 +62,7 @@ The `translate` application sets GPU-related variables before model imports. Set
 |---|---|---|
 | Input folder | Current directory | Non-recursive scan |
 | Stages | preprocess, transcribe, compare, fuse | Select with `--steps` |
-| ASR engines | Six core engines | `--engines all` includes optional Distil-Whisper; `--engines distil` runs only that model |
+| ASR engines | Seven default engines | `--engines all` includes optional Distil-Whisper; `--engines distil` runs only that model |
 | Microphone stream | 1 | Zero-based audio-stream index |
 | Screen-reader stream | 2 | Zero-based audio-stream index |
 | Labels | `MRH`, `NVDA` | Change with `--mic-label` and `--nvda-label` |
@@ -94,9 +94,9 @@ Then run with strict offline enforcement:
 uv run translate ~/Videos/recordings --offline
 ```
 
-Use the same `--model-cache PATH` on the download and transcription commands to place all assets under a chosen `HF_HOME` directory, for example on a large secondary drive. If omitted, Hugging Face uses its normal per-user cache. Preserve the entire cache directory when moving to another machine; do not copy only individual weight files because the cache also contains metadata and revision snapshots.
+Use the same `--model-cache PATH` on the download and transcription commands to place all assets under a chosen `HF_HOME` directory, for example on a large secondary drive. If omitted, Hugging Face uses its normal per-user cache. On Windows, pass a Windows path. Preserve the entire cache directory when moving to another machine; do not copy only individual weight files because the cache also contains metadata and revision snapshots. A cache copied to another machine should retain its directory structure and permissions.
 
-Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. It does not silently fall back to downloading. If any model or tokenizer file is missing, loading fails with the underlying offline-cache error. Python packages, FFmpeg and other system dependencies must also already be installed; model prefetch does not bundle those.
+Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. It does not silently fall back to downloading. If any model or tokenizer file is missing, loading fails with the underlying offline-cache error. The prefetch command downloads only the models selected by `--engines` plus the selected fusion judge; ensure the inference command uses the same engine set and judge. `--no-llm` during prefetch omits the judge, so use `--no-llm` for inference too. Python packages, FFmpeg and other system dependencies must also already be installed; model prefetch does not bundle those. `uv run` may itself attempt environment synchronization if the lockfile/environment changed; for a fully network-isolated run after installation, use `uv run --no-sync translate ... --offline`.
 
 ## Reproducibility
 
