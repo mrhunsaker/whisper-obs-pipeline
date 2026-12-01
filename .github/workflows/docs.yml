@@ -7,7 +7,7 @@ name: Docs
 
 on:
   push:
-    branches: [main]
+    branches: [main, docs/zensical-evaluation]
     paths:
       - "docs/**"
       - "mkdocs.yml"
@@ -57,7 +57,7 @@ jobs:
         run: zensical build --clean --strict
 
       - name: Configure Pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
 
       - name: Upload site
