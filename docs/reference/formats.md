@@ -126,7 +126,7 @@ Each entry of `regions`:
 | `left`, `right` | The agreed words just before and after the region |
 | `variants` | The competing readings: `text`, `votes` and the `engines` that produced each, most votes first. An empty `text` means "nothing here" |
 | `chosen` | The reading that was used |
-| `method` | `unanimous`, `majority`, `llm`, `fallback-plurality`, `plurality` or `priority` (see [Fusing transcripts](../guide/fusion.md#voting)) |
+| `method` | `unanimous`, `majority`, `llm`, `fallback-plurality`, `plurality` or `priority` (see [Fusing transcripts](../guide/fusion.md#decision-methods-in-the-audit)) |
 | `llm_probs` | When a language model was consulted: its probability for each variant, in the order of `variants` |
 
 ## compare.json
