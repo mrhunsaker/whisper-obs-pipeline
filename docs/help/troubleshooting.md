@@ -6,7 +6,7 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 
 | Message or symptom | Cause and fix |
 |---|---|
-| `WARNING: torch X is NOT a ROCm build` | `uv` installed torch from PyPI. See [When torch comes from PyPI](../hardware/rocm.md#when-torch-comes-from-pypi) |
+| `WARNING: torch X is NOT a ROCm build` | `uv` installed torch from PyPI. See [When torch comes from PyPI](../hardware/rocm.md#rocm-wheel-source) |
 | `PyTorch sees no usable GPU - using CPU` | Not in the `render`/`video` groups, an unsupported GPU, or a CPU/CUDA torch. Run `uv run scripts/check_rocm.py`. For GPUs ROCm does not list, try `--hsa-override 11.0.0` |
 | `GPU problem (...) -> falling back to CPU` | Expected behaviour, not a failure: the GPU load or a chunk failed (often `HIP error: invalid device function` or out of memory) and the run continues on the CPU. Fix the cause or choose a smaller model; see [AMD GPU and ROCm](../hardware/rocm.md) |
 | `HIP error: invalid device function` | The installed kernels do not match your GPU architecture. Try `--hsa-override 11.0.0`, or an index matching your ROCm version |
@@ -24,7 +24,7 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 | Labels are swapped | Re-run with the track numbers reversed and `--force`; the audio is re-split automatically |
 | Both labels show the same text | Both sources were on the same track, or the screen reader leaks into the mic (use headphones) |
 | `[MRH]` contains the screen reader's speech | You used the defaults on a file that has no mix track. With only two streams use `--mic-track 0 --nvda-track 1` |
-| Repeated "Thank you." or invented text | Silence being transcribed. The Python engines avoid this by sending only speech; for whisper.cpp add a VAD model ([Building whisper.cpp](../getting-started/whisper-cpp.md#voice-activity-detection-recommended-for-split-mode)) |
+| Repeated "Thank you." or invented text | Silence being transcribed. The Python engines avoid this by sending only speech; for whisper.cpp add a VAD model ([Building whisper.cpp](../getting-started/whisper-cpp.md)) |
 
 ## whisper.cpp
 
