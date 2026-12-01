@@ -46,7 +46,7 @@ On Linux, use `uv run translate ~/Videos/recordings`.
 
 `translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses seven core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano and Nemotron. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
-Distil-Whisper large-v3 is registered as an optional seventh engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
+Distil-Whisper large-v3 is registered as an optional eighth engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
 
 ```bash
 uv run translate ~/Videos/recordings --engines all
@@ -79,7 +79,7 @@ demo-one.final.srt           matching timed captions
 demo-one/
   audio/mic.wav              16 kHz mono microphone audio
   audio/nvda.wav             16 kHz mono screen-reader audio
-  whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/
                              per-engine JSON, TXT and SRT
   distil/                     present only when selected
   final/decisions.json        audit of disagreement decisions
