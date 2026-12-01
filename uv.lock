@@ -2493,6 +2493,7 @@ source = { editable = "." }
 dependencies = [
     { name = "accelerate" },
     { name = "gs" },
+    { name = "huggingface-hub" },
     { name = "librosa" },
     { name = "numpy" },
     { name = "onnx-asr", extra = ["cpu", "hub"] },
