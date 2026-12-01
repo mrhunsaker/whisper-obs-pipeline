@@ -1,17 +1,14 @@
 # whisper-obs-pipeline
 
 [![CI](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/ci.yml)
-[![Docs](https://mrhunsaker.github.io/whisper-obs-pipeline/)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
+[![Docs build](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/docs.yml/badge.svg)](https://github.com/mrhunsaker/whisper-obs-pipeline/actions/workflows/docs.yml)
+[![Documentation](https://img.shields.io/badge/docs-Zensical-blue)](https://mrhunsaker.github.io/whisper-obs-pipeline/)
 
-[![License](https://img.shields.io/badge/LICENSE-CC0%201.0-blue.svg?)](LICENSE)
-![GitHub top language](https://img.shields.io/github/languages/top/mrhunsaker/VI_Focused_Coding_Curricula)
-[![Documentation](https://img.shields.io/badge/docs-mdBook-blue)](https://mrhunsaker.github.io/VI_Focused_Coding_Curricula/)
-[![Last commit](https://img.shields.io/github/last-commit/mrhunsaker/VI_Focused_Coding_Curricula)](https://github.com/mrhunsaker/VI_Focused_Coding_Curricula/commits/main)
-![GitHub Release](https://img.shields.io/github/v/release/mrhunsaker/VI_Focused_Coding_Curricula)
-[![Contributors](https://img.shields.io/github/contributors/mrhunsaker/VI_Focused_Coding_Curricula/graphs/contributors)](https://github.com/mrhunsaker/VI_Focused_Coding_Curricula/graphs/contributors)
+[![License](https://img.shields.io/github/license/mrhunsaker/whisper-obs-pipeline)](LICENSE)
+![GitHub top language](https://img.shields.io/github/languages/top/mrhunsaker/whisper-obs-pipeline)
+[![Last commit](https://img.shields.io/github/last-commit/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/commits/main)
+[![Contributors](https://img.shields.io/github/contributors/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/graphs/contributors)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Build and deploy mdBook](https://github.com/mrhunsaker/VI_Focused_Coding_Curricula/actions/workflows/mdbook.yml/badge.svg)](https://github.com/mrhunsaker/VI_Focused_Coding_Curricula/actions/workflows/mdbook.yml)
-
 A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares seven default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
