@@ -350,6 +350,7 @@ def main(argv=None) -> int:
         cache = a.model_cache.expanduser().resolve()
         cache.mkdir(parents=True, exist_ok=True)
         os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(cache / "hub")
     if a.offline:
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
