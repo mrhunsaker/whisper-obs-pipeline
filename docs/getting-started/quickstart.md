@@ -169,6 +169,7 @@ uv run translate ~/Videos/recordings --mic-track 2 --nvda-track 1 --force
 
 ## Next steps
 
+- [Offline model setup](offline-models.md): prefetch model assets and run without network access
 - [How the pipeline works](../guide/pipeline.md)
 - [Speech engines](../guide/engines.md): model architecture, dictionary support and compatibility
 - [Comparing engines](../guide/comparing.md): measure accuracy on your own audio with a reference transcript
