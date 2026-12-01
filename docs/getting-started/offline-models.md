@@ -118,7 +118,7 @@ If the ASR models load but fusion fails offline, the fusion judge is likely miss
 
 - Model prefetching does not cache Python wheels, FFmpeg binaries, GPU drivers, ROCm/CUDA runtimes or OS packages. Install and validate those separately while online.
 - The separate whisper.cpp shell workflow has its own model files and configuration; `translate --download-models` does not prefetch whisper.cpp GGML models.
-- A model's license and usage conditions remain those stated by its publisher. Downloading a checkpoint does not change those terms.
+- A model's license and usage conditions remain those stated by its publisher. Downloading a checkpoint does not change those terms. See the [third-party component license inventory](../reference/licenses.md) for the current model-by-model license list.
 - The cache can be large. Check available disk space before prefetching all engines and a fusion judge.
 
 See [Configuration and environment](../reference/configuration.md#model-cache-and-offline-operation) for cache variables and [Troubleshooting](../help/troubleshooting.md#model-cache-and-offline-mode) for common offline errors.
