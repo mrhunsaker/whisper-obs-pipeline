@@ -516,6 +516,10 @@ with tempfile.TemporaryDirectory() as td:
     dl_args = download_models.parse_args(["--engines", "all", "--judge", "qwen"])
     check(dl_args.engines == "all" and download_models.JUDGES["qwen"] == "Qwen/Qwen3-1.7B",
           "model downloader resolves the Qwen fusion-judge alias")
+    fusion_cache = fuse.build_parser().parse_args(
+        [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
+    check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
+          "standalone fusion exposes offline and cache options")
     check(pa.prog == "translate" and d.engines == "default" and d.judge == "granite" and d.language == "en",
           "run_all defaults: core engines, granite judge, English, prog 'translate'")
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",
