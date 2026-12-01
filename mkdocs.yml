@@ -79,6 +79,7 @@ nav:
       - Command-line options: reference/cli.md
       - File formats: reference/formats.md
       - Configuration and environment: reference/configuration.md
+      - Third-party component licenses: reference/licenses.md
   - Help:
       - Troubleshooting: help/troubleshooting.md
       - FAQ: help/faq.md
