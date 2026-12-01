@@ -133,9 +133,28 @@ uv run --extra rocm translate ~/Videos/recordings
 
 For a Windows install, use a PowerShell path such as `$HOME\Videos\recordings` with the default `uv run translate` command.
 
-The first inference for each checkpoint downloads its model files into the Hugging Face cache (normally `~/.cache/huggingface`). The defaults are public checkpoints and do not require a Hugging Face access token. The first run can therefore take substantial time and disk space. Later runs reuse the cache.
+The first inference for each checkpoint downloads model weights and supporting configuration/tokenizer/processor files into the Hugging Face cache (normally `~/.cache/huggingface` on Linux, or the Hugging Face cache under your Windows user profile). The default checkpoints are public and do not require a Hugging Face access token. Initial downloads can take substantial time and disk space.
 
-To change the cache location, set `HF_HOME`. To run offline after all required checkpoints have been cached, set `HF_HUB_OFFLINE=1`. See [Configuration and environment](../reference/configuration.md).
+For a planned offline deployment, complete dependency installation and install FFmpeg before disconnecting. Then pre-download all the models you intend to use:
+
+```bash
+uv run translate --download-models
+```
+
+That fetches the seven default ASR models and the default Granite fusion judge. To include optional Distil-Whisper and use Qwen3-1.7B as the fusion judge:
+
+```bash
+uv run translate --download-models --engines all --judge qwen
+```
+
+To put the cache on a secondary drive, use `--model-cache PATH` on the download command and every later inference command. For example:
+
+```bash
+uv run translate --download-models --model-cache /data/wop-models
+uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
+```
+
+On Windows, use a Windows path such as `D:\\ModelCache\\whisper-obs-pipeline`. Once prefetching succeeds, `--offline` prevents Hugging Face Hub and Transformers from accessing the network. If a selected model or its supporting files are missing, loading fails instead of downloading them. This offline guarantee applies to model loading; `uv sync`, package installation, FFmpeg installation and OS-level dependencies must already be complete. See [Offline model setup](offline-models.md) and [Configuration and environment](../reference/configuration.md).
 
 ## Optional: original whisper.cpp shell pipeline
 
