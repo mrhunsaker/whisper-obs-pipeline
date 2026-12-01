@@ -92,6 +92,10 @@ def build_parser(spec: ModelSpec) -> argparse.ArgumentParser:
     p.add_argument("--nvda-label", default="NVDA")
     p.add_argument("--force", action="store_true", help="re-transcribe (and re-split audio) even if up to date")
     p.add_argument("--model-id", default=None, help=f"override (default {spec.default_model_id})")
+    p.add_argument("--offline", action="store_true",
+                   help="disable Hugging Face network access; all model files must already be cached")
+    p.add_argument("--model-cache", type=Path, default=None,
+                   help="Hugging Face cache root (sets HF_HOME before loading models)")
     add_decoding_args(p)
 
     g = p.add_argument_group("device (CUDA / ROCm)")
@@ -308,7 +312,16 @@ def with_decode_fallback(spec_key: str, tuned, plain):
 
 
 def configure_env(args: argparse.Namespace) -> None:
-    """Must run BEFORE torch is imported."""
+    """Configure cache/offline behavior before importing model libraries."""
+    if getattr(args, "model_cache", None):
+        cache = args.model_cache.expanduser().resolve()
+        cache.mkdir(parents=True, exist_ok=True)
+        os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(cache / "hub")
+    if getattr(args, "offline", False):
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+        os.environ["HF_DATASETS_OFFLINE"] = "1"
     if args.gpu_index is not None:
         os.environ["HIP_VISIBLE_DEVICES"] = str(args.gpu_index)
         os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu_index)

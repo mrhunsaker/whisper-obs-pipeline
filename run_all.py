@@ -137,6 +137,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-engines", default="", help="engines to leave out")
     p.add_argument("--force", action="store_true", help="redo everything even if up to date")
     p.add_argument("--dry-run", action="store_true", help="print what would run, run nothing")
+    p.add_argument("--download-models", action="store_true",
+                   help="download/cache the selected ASR models and fusion judge, then exit")
+    p.add_argument("--offline", action="store_true",
+                   help="disable model downloads and require all selected model files to be cached")
+    p.add_argument("--model-cache", type=Path, default=None,
+                   help="Hugging Face cache root (sets HF_HOME; reusable across projects)")
     p.add_argument("--stop-on-error", action="store_true", help="stop at the first failing engine")
 
     g = p.add_argument_group("recording layout (OBS multitrack: 0 = mix, 1 = mic, 2 = screen reader)")
@@ -340,6 +346,29 @@ def summary(files, tags=None, health=None) -> None:
 def main(argv=None) -> int:
     load_env()  # before parsing, so WOP_* defaults apply
     a = build_parser().parse_args(argv)
+    if a.model_cache:
+        cache = a.model_cache.expanduser().resolve()
+        cache.mkdir(parents=True, exist_ok=True)
+        os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(cache / "hub")
+    if a.offline:
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+        os.environ["HF_DATASETS_OFFLINE"] = "1"
+    if a.download_models:
+        selected = (engine_registry.DEFAULT_TAGS if a.engines == "default" else
+                    engine_registry.ALL_TAGS if a.engines == "all" else
+                    [tag.strip() for tag in a.engines.split(",") if tag.strip()])
+        skipped = {tag.strip() for tag in a.skip_engines.split(",") if tag.strip()}
+        selected = [tag for tag in selected if tag not in skipped]
+        cmd = [sys.executable, str(SCRIPTS / "download_models.py"),
+               "--engines", ",".join(selected), "--judge", a.judge]
+        if a.no_llm:
+            cmd.append("--no-judge")
+        if a.model_cache:
+            cmd += ["--model-cache", str(a.model_cache.expanduser().resolve())]
+        return run_cmd(cmd, a.dry_run)
+
     a.folder = a.folder.expanduser().resolve()
     if not a.folder.is_dir():
         log(f"not a folder: {a.folder}")

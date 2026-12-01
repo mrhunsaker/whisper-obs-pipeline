@@ -46,8 +46,9 @@ Blank lines and lines whose first non-space character is `#` are ignored. Remain
 
 | Variable | Consumer | Effect |
 |---|---|---|
-| `HF_HOME` | Hugging Face Hub / Transformers | Cache root for downloaded model files. Default is typically `~/.cache/huggingface`. |
-| `HF_HUB_OFFLINE=1` | Hugging Face Hub | Prevent network access; all required files must already be cached. |
+| `HF_HOME` | Hugging Face Hub / Transformers | Cache root for downloaded model files. Default is typically `~/.cache/huggingface`; `--model-cache` sets this. |
+| `HF_HUB_CACHE` | Hugging Face Hub | Direct model repository cache path; `--model-cache PATH` sets it to `PATH/hub` so an existing environment override cannot redirect the selected cache. |
+| `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` | Hugging Face Hub / Transformers | Prevent network access; all required files must already be cached. The CLI sets these in `--offline` mode. |
 | `HIP_VISIBLE_DEVICES` | ROCm / PyTorch | Selects which AMD GPU is visible. `--gpu-index` sets this before PyTorch is imported. |
 | `HSA_OVERRIDE_GFX_VERSION` | ROCm | Overrides the reported GPU architecture. `--hsa-override` sets it; use only when you understand the compatibility implications. |
 | `TOKENIZERS_PARALLELISM` | Hugging Face tokenizers | Defaults to `false` in the shared runtime to avoid tokenizer worker contention. |
@@ -78,13 +79,24 @@ Engine-specific hard chunk limits and option support are documented in [Speech e
 
 ## Model cache and offline operation
 
-The first run downloads model weights and processor/tokenizer files from Hugging Face. The cache is reused on later runs. To move to an offline machine, pre-download every ASR checkpoint and the judge checkpoint you intend to use, preserve the Hugging Face cache, and set:
+The Hugging Face cache is shared by Transformers, tokenizers and the ONNX-ASR hub integration. The first model load normally populates it automatically. For a deliberate online preparation step, use:
 
 ```bash
-export HF_HUB_OFFLINE=1
+uv run translate --download-models
+uv run translate --download-models --engines all --judge qwen
 ```
 
-Offline mode does not download missing files; a missing or incomplete cache will cause model loading to fail.
+The first command downloads all default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and uses Qwen3-1.7B as the judge. Select a subset with `--engines whisper,granite,parakeet`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
+
+Then run with strict offline enforcement:
+
+```bash
+uv run translate ~/Videos/recordings --offline
+```
+
+Use the same `--model-cache PATH` on the download and transcription commands to place all assets under a chosen `HF_HOME` directory, for example on a large secondary drive. If omitted, Hugging Face uses its normal per-user cache. Preserve the entire cache directory when moving to another machine; do not copy only individual weight files because the cache also contains metadata and revision snapshots.
+
+Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. It does not silently fall back to downloading. If any model or tokenizer file is missing, loading fails with the underlying offline-cache error. Python packages, FFmpeg and other system dependencies must also already be installed; model prefetch does not bundle those.
 
 ## Reproducibility
 

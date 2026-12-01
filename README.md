@@ -31,7 +31,7 @@ uv run --extra rocm translate ~/Videos/recordings
 # For default Windows / NVIDIA / CPU installs, omit --extra rocm and use a Windows folder path.
 ```
 
-The first run downloads model files from Hugging Face. Later runs reuse the local cache. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
+The first run downloads model files from Hugging Face. Later runs reuse the local cache. Use `--download-models` to prefetch selected engines and the fusion judge, `--offline` to prohibit network access during inference, and `--model-cache PATH` to choose a reusable cache root. Choose only one of `cpu` and `rocm`. See [Installation](docs/getting-started/installation.md) and [Quick start](docs/getting-started/quickstart.md).
 
 ## Required recording layout
 
@@ -71,6 +71,9 @@ The fusion judge can only select one of the candidate strings produced by the AS
 ## Common commands
 
 ```bash
+uv run translate --download-models                        # pre-download default ASR models + fusion judge
+uv run translate DIR --offline                            # run using cached models only
+uv run translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
 uv run translate DIR                                      # all stages and seven default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
 uv run translate DIR --engines all                        # all eight registered engines

@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Pre-download the ASR checkpoints and fusion judge used by this project.
+
+The Hugging Face cache is shared by Transformers and ONNX-ASR. Set HF_HOME before
+importing either library so the cache can live on a large data drive.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import engines
+
+FUNASR_REVISION = "d93b302ee7fd505e1b3576120fc142fc6f7820e1"
+JUDGES = {
+    "granite": "ibm-granite/granite-4.0-micro",
+    "qwen": "Qwen/Qwen3-1.7B",
+    "qwen-4b": "Qwen/Qwen3-4B",
+}
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--engines", default="default",
+                   help="default, all, or comma-separated registered engine tags")
+    p.add_argument("--judge", default="granite",
+                   help="fusion judge alias or Hugging Face model ID (default: granite)")
+    p.add_argument("--no-judge", action="store_true",
+                   help="skip downloading a fusion judge")
+    p.add_argument("--model-cache", type=Path, default=None,
+                   help="Hugging Face cache root (sets HF_HOME)")
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    if args.model_cache:
+        cache = args.model_cache.expanduser().resolve()
+        cache.mkdir(parents=True, exist_ok=True)
+        os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(cache / "hub")
+
+    tags = (engines.DEFAULT_TAGS if args.engines == "default" else
+            engines.ALL_TAGS if args.engines == "all" else
+            [tag.strip() for tag in args.engines.split(",") if tag.strip()])
+    unknown = [tag for tag in tags if tag not in engines.ENGINES]
+    if unknown:
+        print("Unknown engine(s): " + ", ".join(unknown), file=sys.stderr)
+        return 2
+
+    # Import only after HF_HOME has been configured.
+    from huggingface_hub import snapshot_download
+
+    models = []
+    for tag in tags:
+        definition = engines.ENGINES[tag]
+        model_id = (definition.args[definition.args.index("--model-id") + 1]
+                    if "--model-id" in definition.args else None)
+        if tag == "parakeet":
+            models.append((tag, "onnx-asr:" + (model_id or "nemo-parakeet-tdt-0.6b-v2")))
+        else:
+            repo_id = model_id or {
+                "whisper": "openai/whisper-large-v3",
+                "granite": "ibm-granite/granite-speech-5.0-2b",
+                "granite41": "ibm-granite/granite-speech-4.1-2b",
+                "kyutai": "kyutai/stt-2.6b-en-trfs",
+                "funasr": "FunAudioLLM/Fun-ASR-Nano-2512-hf",
+                "nemotron": "nvidia/nemotron-3.5-asr-streaming-0.6b",
+                "distil": "distil-whisper/distil-large-v3",
+            }[tag]
+            revision = FUNASR_REVISION if tag == "funasr" else None
+            models.append((tag, repo_id, revision))
+
+    if not args.no_judge:
+        judge_id = JUDGES.get(args.judge, args.judge)
+        models.append(("fusion judge", judge_id, None))
+
+    failed = []
+    for entry in models:
+        tag, model_id, *revision = entry
+        print(f"\n[{tag}] {model_id}", flush=True)
+        try:
+            if model_id.startswith("onnx-asr:"):
+                import onnx_asr
+                # Loading creates/downloads the ONNX model in the same HF cache used offline later.
+                onnx_asr.load_model(model_id.split(":", 1)[1], quantization="int8")
+            else:
+                kwargs = {"repo_id": model_id}
+                if revision and revision[0]:
+                    kwargs["revision"] = revision[0]
+                snapshot_download(**kwargs)
+            print(f"[{tag}] cached", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            failed.append((tag, model_id, exc))
+            print(f"[{tag}] FAILED: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
+    if failed:
+        print("\nSome models were not cached:", file=sys.stderr)
+        for tag, model_id, exc in failed:
+            print(f"  {tag}: {model_id}: {exc}", file=sys.stderr)
+        return 1
+    print("\nAll requested model assets are cached.", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

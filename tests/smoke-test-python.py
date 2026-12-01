@@ -28,6 +28,7 @@ import fuse_transcripts as fuse  # noqa: E402
 import layout  # noqa: E402
 import preprocess  # noqa: E402
 import run_all  # noqa: E402
+import download_models  # noqa: E402
 
 failures: list[str] = []
 
@@ -503,6 +504,22 @@ with tempfile.TemporaryDirectory() as td:
     # run_all: defaults and passthrough
     pa = run_all.build_parser()
     d = pa.parse_args([str(folder)])
+    cache_args = pa.parse_args(["--download-models", "--engines", "all", "--judge", "qwen",
+                                "--model-cache", str(tmp / "model-cache")])
+    check(cache_args.download_models and cache_args.engines == "all" and cache_args.judge == "qwen"
+          and cache_args.model_cache == tmp / "model-cache",
+          "run_all: model prefetch accepts engine, judge and cache selection")
+    direct_args = common.build_parser(wh.SPEC).parse_args(
+        [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
+    check(direct_args.offline and direct_args.model_cache == tmp / "model-cache",
+          "direct engine wrappers expose offline and cache options")
+    dl_args = download_models.parse_args(["--engines", "all", "--judge", "qwen"])
+    check(dl_args.engines == "all" and download_models.JUDGES["qwen"] == "Qwen/Qwen3-1.7B",
+          "model downloader resolves the Qwen fusion-judge alias")
+    fusion_cache = fuse.build_parser().parse_args(
+        [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
+    check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
+          "standalone fusion exposes offline and cache options")
     check(pa.prog == "translate" and d.engines == "default" and d.judge == "granite" and d.language == "en",
           "run_all defaults: core engines, granite judge, English, prog 'translate'")
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",

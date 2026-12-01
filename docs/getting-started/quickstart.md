@@ -44,15 +44,28 @@ uv run translate "$HOME\Videos\recordings"
 
 On Linux, use `uv run translate ~/Videos/recordings`.
 
-`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses six core ASR engines: Whisper, Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet and Kyutai. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
+`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses seven core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano and Nemotron. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
-Distil-Whisper large-v3 is registered as an optional seventh engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
+Distil-Whisper large-v3 is registered as an optional eighth engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
 
 ```bash
 uv run translate ~/Videos/recordings --engines all
 ```
 
-The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. Completed outputs are skipped; use `--force` to regenerate.
+The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. You can pre-download the selected engines and the fusion judge before taking the machine offline:
+
+```bash
+uv run translate --download-models
+uv run translate --download-models --engines all --judge qwen
+```
+
+Then run without network access:
+
+```bash
+uv run translate ~/Videos/recordings --offline
+```
+
+Use `--model-cache /path/to/model-cache` with both commands to keep the shared cache on a drive with sufficient space. The default is the Hugging Face cache under your user profile. The download command includes the default fusion judge; `--no-llm` omits it. Parakeet is warmed through its ONNX-ASR loader so its assets are cached too. Completed outputs are skipped; use `--force` to regenerate.
 
 ## 5. Understand the output
 
@@ -66,7 +79,7 @@ demo-one.final.srt           matching timed captions
 demo-one/
   audio/mic.wav              16 kHz mono microphone audio
   audio/nvda.wav             16 kHz mono screen-reader audio
-  whisper/ qwen/ granite/ granite41/ parakeet/ kyutai/
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/
                              per-engine JSON, TXT and SRT
   distil/                     present only when selected
   final/decisions.json        audit of disagreement decisions
@@ -88,7 +101,7 @@ ARIA
 WebAIM
 ```
 
-Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Qwen passes them as contextual text; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet and Kyutai do not accept a vocabulary prompt and skip the dictionary.
+Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Fun-ASR passes them as contextual prompt text and keywords; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet and Kyutai do not accept a vocabulary prompt and skip the dictionary.
 
 Override the file for one run with `--prompt`, or choose another file with `--dictionary`:
 
@@ -105,7 +118,7 @@ A dictionary is a spelling/context hint, not a guarantee that a model will recog
 Run a subset of the core engines:
 
 ```bash
-uv run translate ~/Videos/recordings --engines qwen,granite41,parakeet,kyutai
+uv run translate ~/Videos/recordings --engines funasr,granite41,parakeet,kyutai
 ```
 
 Only split the audio, so you can verify track isolation before a long inference run:
