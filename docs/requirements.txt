@@ -1,5 +1,6 @@
 # Documentation build dependencies. The CLI reference generator imports numpy and rapidfuzz;
 # PyTorch and the speech models are not needed.
 zensical>=0.0.72,<0.1
+catppuccin-zensical>=0.3,<0.4
 numpy>=2.0
 rapidfuzz>=3.9
