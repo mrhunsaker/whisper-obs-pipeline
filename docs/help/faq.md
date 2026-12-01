@@ -28,7 +28,7 @@ The shared environment pins `transformers==4.57.6`. Some newer models require Tr
 
 ## Does the program send audio or transcripts to a service?
 
-The application performs inference locally. It downloads model files from Hugging Face on first use and stores them in the local cache. It does not send recordings to a hosted transcription API. To prohibit model downloads after pre-caching, set `HF_HUB_OFFLINE=1`.
+The application performs inference locally. It downloads model files from Hugging Face on first use and stores them in the local cache. It does not send recordings to a hosted transcription API. To prepare for a disconnected machine, run `uv run translate --download-models` while online, then run the pipeline with `--offline`. Use matching `--engines`, `--judge` and `--model-cache` settings during prefetch and inference. Offline mode fails if any required model assets are missing. See [Offline model setup](../getting-started/offline-models.md).
 
 ## Why are there two audio tracks?
 
