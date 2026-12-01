@@ -37,4 +37,4 @@ DEFAULT_TAGS = [tag for tag, definition in ENGINES.items() if definition.default
 
 # Prior used ONLY to break ties and as a fallback. Similar Whisper-family checkpoints are kept
 # below the more architecturally distinct engines; priority never overrides a strict majority.
-PRIORITY = ["granite41", "granite", "nemotron", "funasr", "vibevoice", "parakeet", "kyutai", "whisper", "distil"]
+PRIORITY = ["granite41", "granite", "nemotron", "funasr", "parakeet", "kyutai", "whisper", "distil"]
