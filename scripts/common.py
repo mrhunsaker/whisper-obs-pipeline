@@ -317,6 +317,7 @@ def configure_env(args: argparse.Namespace) -> None:
         cache = args.model_cache.expanduser().resolve()
         cache.mkdir(parents=True, exist_ok=True)
         os.environ["HF_HOME"] = str(cache)
+        os.environ["HF_HUB_CACHE"] = str(cache / "hub")
     if getattr(args, "offline", False):
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
