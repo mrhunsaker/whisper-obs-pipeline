@@ -19,7 +19,8 @@ A local transcription pipeline for software demonstrations recorded with a micro
 [MRH] Let me open the first question.
 ```
 
-**Full documentation:** https://mrhunsaker.github.io/whisper-obs-pipeline/
+**Full documentation:** https://mrhunsaker.github.io/whisper-obs-pipeline/  
+**[Third-party component license inventory](docs/reference/licenses.md):** models, Python dependencies, system tools, and redistribution notes.
 
 ## Quick start
 
