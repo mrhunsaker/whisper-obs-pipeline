@@ -9,6 +9,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/commits/main)
 [![Contributors](https://img.shields.io/github/contributors/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/graphs/contributors)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
 A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares seven default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
