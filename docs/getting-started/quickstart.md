@@ -44,7 +44,7 @@ uv run translate "$HOME\Videos\recordings"
 
 On Linux, use `uv run translate ~/Videos/recordings`.
 
-`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses six core ASR engines: Whisper, Qwen3-ASR, Granite Speech 5.0, Granite Speech 4.1, Parakeet and Kyutai. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
+`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses seven core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano and Nemotron. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
 Distil-Whisper large-v3 is registered as an optional seventh engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
 
@@ -101,7 +101,7 @@ ARIA
 WebAIM
 ```
 
-Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Qwen passes them as contextual text; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet and Kyutai do not accept a vocabulary prompt and skip the dictionary.
+Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Fun-ASR passes them as contextual prompt text and keywords; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet and Kyutai do not accept a vocabulary prompt and skip the dictionary.
 
 Override the file for one run with `--prompt`, or choose another file with `--dictionary`:
 
@@ -118,7 +118,7 @@ A dictionary is a spelling/context hint, not a guarantee that a model will recog
 Run a subset of the core engines:
 
 ```bash
-uv run translate ~/Videos/recordings --engines qwen,granite41,parakeet,kyutai
+uv run translate ~/Videos/recordings --engines funasr,granite41,parakeet,kyutai
 ```
 
 Only split the audio, so you can verify track isolation before a long inference run:
