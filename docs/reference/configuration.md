@@ -48,7 +48,7 @@ Blank lines and lines whose first non-space character is `#` are ignored. Remain
 |---|---|---|
 | `HF_HOME` | Hugging Face Hub / Transformers | Cache root for downloaded model files. Default is typically `~/.cache/huggingface`; `--model-cache` sets this. |
 | `HF_HUB_CACHE` | Hugging Face Hub | Direct model repository cache path; `--model-cache PATH` sets it to `PATH/hub` so an existing environment override cannot redirect the selected cache. |
-| `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` | Hugging Face Hub / Transformers | Prevent network access; all required files must already be cached. The CLI sets these in `--offline` mode. |
+| `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `HF_DATASETS_OFFLINE=1` | Hugging Face Hub / Transformers / Datasets | Prevent network access; all required files must already be cached. The CLI sets these in `--offline` mode. |
 | `HIP_VISIBLE_DEVICES` | ROCm / PyTorch | Selects which AMD GPU is visible. `--gpu-index` sets this before PyTorch is imported. |
 | `HSA_OVERRIDE_GFX_VERSION` | ROCm | Overrides the reported GPU architecture. `--hsa-override` sets it; use only when you understand the compatibility implications. |
 | `TOKENIZERS_PARALLELISM` | Hugging Face tokenizers | Defaults to `false` in the shared runtime to avoid tokenizer worker contention. |
