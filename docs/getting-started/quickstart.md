@@ -77,7 +77,7 @@ uv run translate --download-models --model-cache /data/wop-models
 uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
 ```
 
-On PowerShell, use a Windows path such as `D:\\ModelCache\\whisper-obs-pipeline`. If omitted, the Hugging Face cache under your user profile is used. Keep the entire cache directory, including its `hub` subdirectory and metadata, when backing it up or moving it. `--no-llm` during prefetch skips the fusion judge; do this only if you will also run inference with `--no-llm`. Completed recording outputs are skipped on later runs; use `--force` to regenerate.
+On PowerShell, use a Windows path such as `D:\ModelCache\whisper-obs-pipeline`. If omitted, the Hugging Face cache under your user profile is used. Keep the entire cache directory, including its `hub` subdirectory and metadata, when backing it up or moving it. `--no-llm` during prefetch skips the fusion judge; do this only if you will also run inference with `--no-llm`. Completed recording outputs are skipped on later runs; use `--force` to regenerate.
 
 ## 5. Understand the output
 
