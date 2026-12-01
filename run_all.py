@@ -355,8 +355,13 @@ def main(argv=None) -> int:
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
         os.environ["HF_DATASETS_OFFLINE"] = "1"
     if a.download_models:
+        selected = (engine_registry.DEFAULT_TAGS if a.engines == "default" else
+                    engine_registry.ALL_TAGS if a.engines == "all" else
+                    [tag.strip() for tag in a.engines.split(",") if tag.strip()])
+        skipped = {tag.strip() for tag in a.skip_engines.split(",") if tag.strip()}
+        selected = [tag for tag in selected if tag not in skipped]
         cmd = [sys.executable, str(SCRIPTS / "download_models.py"),
-               "--engines", a.engines, "--judge", a.judge]
+               "--engines", ",".join(selected), "--judge", a.judge]
         if a.no_llm:
             cmd.append("--no-judge")
         if a.model_cache:
