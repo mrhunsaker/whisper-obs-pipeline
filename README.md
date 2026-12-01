@@ -91,7 +91,7 @@ uv run translate --download-models --model-cache /data/wop-models
 uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
 ```
 
-On Windows PowerShell, replace the Linux path with a Windows path, for example `D:\\ModelCache\\whisper-obs-pipeline`. If you omit `--model-cache`, the standard Hugging Face cache under your user profile is used. `--offline` makes Hugging Face model loading fail rather than reaching the network when a required file is missing. It does not install dependencies; complete `uv sync` and install FFmpeg before going offline.
+On Windows PowerShell, replace the Linux path with a Windows path, for example `D:\ModelCache\whisper-obs-pipeline`. If you omit `--model-cache`, the standard Hugging Face cache under your user profile is used. `--offline` makes Hugging Face model loading fail rather than reaching the network when a required file is missing. It does not install dependencies; complete `uv sync` and install FFmpeg before going offline.
 
 ## Common commands
 
