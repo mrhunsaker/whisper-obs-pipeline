@@ -18,11 +18,11 @@ The Python application registers eight speech-recognition engines: seven core en
 1. [Installation](getting-started/installation.md) — install Python, dependencies and ffmpeg.
 2. [Quick start](getting-started/quickstart.md) — record correctly in OBS and run your first folder.
 3. [Offline model setup](getting-started/offline-models.md) — prefetch model assets and run without network access.
-3. [Recording in OBS](guide/obs-recording.md) — understand stream numbering and verify track isolation.
-4. [How the pipeline works](guide/pipeline.md) — follow a recording through every stage.
-5. [Speech engines](guide/engines.md) — understand every ASR model, its runtime and its limitations.
-6. [Fusing transcripts](guide/fusion.md) — understand how the final words are selected.
-7. [Output files](guide/outputs.md) and [file formats](reference/formats.md) — inspect every generated artifact.
+4. [Recording in OBS](guide/obs-recording.md) — understand stream numbering and verify track isolation.
+5. [How the pipeline works](guide/pipeline.md) — follow a recording through every stage.
+6. [Speech engines](guide/engines.md) — understand every ASR model, its runtime and its limitations.
+7. [Fusing transcripts](guide/fusion.md) — understand how the final words are selected.
+8. [Output files](guide/outputs.md) and [file formats](reference/formats.md) — inspect every generated artifact.
 
 ## What the application does
 
