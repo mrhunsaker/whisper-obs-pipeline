@@ -52,20 +52,32 @@ Distil-Whisper large-v3 is registered as an optional eighth engine. It is derive
 uv run translate ~/Videos/recordings --engines all
 ```
 
-The first run downloads model weights and processor files. Subsequent runs reuse the Hugging Face cache. You can pre-download the selected engines and the fusion judge before taking the machine offline:
+The first inference normally downloads each model's weights, configuration, tokenizer and processor assets into the Hugging Face cache. Later runs reuse those files. To prepare a machine for offline use, first complete `uv sync` (and install FFmpeg), then prefetch the exact ASR engines and fusion judge you plan to run while the machine is online:
 
 ```bash
+# Seven default ASR engines + the default Granite fusion judge
 uv run translate --download-models
+
+# All eight registered engines, including optional Distil-Whisper, + Qwen3-1.7B judge
 uv run translate --download-models --engines all --judge qwen
 ```
 
-Then run without network access:
+After the downloads complete, disconnect from the network and run:
 
 ```bash
 uv run translate ~/Videos/recordings --offline
 ```
 
-Use `--model-cache /path/to/model-cache` with both commands to keep the shared cache on a drive with sufficient space. The default is the Hugging Face cache under your user profile. The download command includes the default fusion judge; `--no-llm` omits it. Parakeet is warmed through its ONNX-ASR loader so its assets are cached too. Completed outputs are skipped; use `--force` to regenerate.
+`--offline` sets Hugging Face offline environment flags before model subprocesses start. It will not download missing files: model loading fails if the selected checkpoint, tokenizer or processor is absent from the cache. The download command covers Parakeet by loading it through `onnx-asr`, and pins Fun-ASR to the same repository revision used by its inference adapter.
+
+To store models on a secondary drive, use the same cache path for both prefetch and inference:
+
+```bash
+uv run translate --download-models --model-cache /data/wop-models
+uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
+```
+
+On PowerShell, use a Windows path such as `D:\\ModelCache\\whisper-obs-pipeline`. If omitted, the Hugging Face cache under your user profile is used. Keep the entire cache directory, including its `hub` subdirectory and metadata, when backing it up or moving it. `--no-llm` during prefetch skips the fusion judge; do this only if you will also run inference with `--no-llm`. Completed recording outputs are skipped on later runs; use `--force` to regenerate.
 
 ## 5. Understand the output
 
