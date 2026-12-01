@@ -6,6 +6,8 @@ The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapp
 
 The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
+All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
+
 ## At a glance
 
 | Tag | Default model ID | Model / implementation | Runtime | Device policy | Hard chunk limit |
