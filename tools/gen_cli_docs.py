@@ -117,7 +117,7 @@ def build() -> str:
     md += ["### Which engines apply which shared option", "",
            "Every engine accepts every shared option. \"ignored\" means the engine has no equivalent setting: "
            "it prints one notice and carries on. How each option maps onto each engine's own terminology is "
-           "described in [Speech engines](../guide/engines.md#shared-options-and-each-engines-own-terms).", "",
+           "described in [Speech engines](../guide/engines.md#shared-option-support).", "",
            *sup_rows, ""]
     md += ["### Per-engine defaults and extra options", "",
            "| Script | Default `--model-id` | Default `--chunk-s` | Extra options |", "|---|---|---|---|"]
