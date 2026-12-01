@@ -9,6 +9,7 @@ stub engines, so it needs only ffmpeg, numpy, soundfile and rapidfuzz: no GPU, n
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,6 +30,13 @@ import preprocess  # noqa: E402
 import run_all  # noqa: E402
 
 failures: list[str] = []
+
+
+def clear_wop_environment() -> None:
+    """Keep parser-default assertions independent of repository or host WOP_* settings."""
+    for key in tuple(os.environ):
+        if key.startswith("WOP_"):
+            os.environ.pop(key)
 
 
 def check(cond: bool, msg: str) -> None:
@@ -314,6 +322,7 @@ with tempfile.TemporaryDirectory() as td:
     check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
           and "whisper" in engines.DEFAULT_TAGS,
           "distil is registered as an optional engine to avoid overweighting correlated Whisper votes")
+    clear_wop_environment()
     check(run_all.build_parser().get_default("engines") == "default",
           "run_all defaults to core engines; --engines all opts into optional models")
     check(not any("--whisper-home" in action.option_strings for action in run_all.build_parser()._actions),
