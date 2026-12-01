@@ -1,6 +1,6 @@
 name: Docs
 
-# Builds the MkDocs site on every pull request (to catch broken links) and publishes it to
+# Builds the Zensical site on every pull request (to catch broken links) and publishes it to
 # GitHub Pages when changes reach main.
 #
 # One-time setup in the repository: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
@@ -50,8 +50,11 @@ jobs:
       - name: Install documentation dependencies
         run: pip install -r docs/requirements.txt
 
-      - name: "Build (strict: any broken link or warning fails)"
-        run: mkdocs build --strict
+      - name: Generate command-line reference
+        run: python tools/gen_cli_docs.py
+
+      - name: "Build with Zensical (strict: any broken link or warning fails)"
+        run: zensical build --clean --strict
 
       - name: Configure Pages
         if: github.event_name != 'pull_request'
