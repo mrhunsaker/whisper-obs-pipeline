@@ -8,6 +8,8 @@ stub engines, so it needs only ffmpeg, numpy, soundfile and rapidfuzz: no GPU, n
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -240,6 +242,48 @@ with tempfile.TemporaryDirectory() as td:
     fuse.run([str(folder), "--force", "--engines", "granite41,funasr,parakeet", "--no-llm"],
              judge_factory=lambda a: built.append(1) or FakeJudge())
     check(not built, "--no-llm never builds a judge")
+
+    # A failed track must not abort the other track; record traceback and continue.
+    real_fuse_track = fuse.fuse_track
+    def fail_nvda_track(candidates, judge, hint, *args, **kwargs):
+        if hint == fuse.HINTS["nvda"]:
+            raise IndexError("synthetic NVDA alignment failure")
+        return real_fuse_track(candidates, judge, hint, *args, **kwargs)
+    fuse.fuse_track = fail_nvda_track
+    try:
+        rc = fuse.run([str(mkv), "--force", "--engines", "granite41,funasr,parakeet", "--no-llm"])
+    finally:
+        fuse.fuse_track = real_fuse_track
+    failed_decisions = json.loads((folder / stem / "final" / "decisions.json").read_text())
+    check(rc == 1 and "nvda" in failed_decisions["track_errors"],
+          "a failed track is recorded without aborting fusion of the other track")
+    check(layout.engine_json(mkv, "final", "mic").is_file(),
+          "successful track output is retained when its sibling track fails")
+
+    # A recording-level exception must not stop later recordings in the input batch.
+    second_mkv = folder / "second.mkv"
+    shutil.copy2(mkv, second_mkv)
+    real_fuse_recording = fuse.fuse_recording
+    visited = []
+    def fail_first_recording(src, args, get_judge):
+        visited.append(src.name)
+        if src.name == mkv.name:
+            raise IndexError("synthetic recording failure")
+        return {"mic": {}}
+    fuse.fuse_recording = fail_first_recording
+    stderr = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(stderr):
+            rc = fuse.run([str(folder), "--force", "--no-llm"])
+    finally:
+        fuse.fuse_recording = real_fuse_recording
+        second_mkv.unlink(missing_ok=True)
+    check(rc == 1 and second_mkv.name in visited,
+          "fusion continues to later recordings after a recording-level exception")
+    check("Traceback (most recent call last)" in stderr.getvalue()
+          and "synthetic recording failure" in stderr.getvalue(),
+          "recording-level failures include a full traceback")
+
     one, rep1 = fuse.fuse_track([cands[0]], None, "x", rank)
     check(len(one) == 1 and "only one engine" in rep1["note"], "single-engine track copied unchanged")
 
