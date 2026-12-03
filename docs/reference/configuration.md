@@ -1,10 +1,16 @@
 # Configuration and environment
 
-The main entry point is `run_all.py` (the `translate` command). Its command-line options are the primary interface. Most options can also be given a default through the repository-root `.env` file using a `WOP_` prefix. Explicit command-line arguments take precedence over environment defaults.
+The main entry point is `run_all.py` (the `translate` command). Its command-line options are the primary interface. Every `translate` parser option can also be given a default through the repository-root `.env` file using a `WOP_` prefix. Explicit command-line arguments take precedence over environment defaults. The complete, commented inventory is maintained in [`.env.template`](../../.env.template).
 
 ## .env defaults
 
-Create or edit `.env` in the repository root. The file uses simple `KEY=VALUE` lines; blank lines and lines beginning with `#` are ignored. Existing process environment variables win over values in `.env`.
+Copy [`.env.template`](../../.env.template) to `.env` in the repository root, then uncomment and edit the settings you need:
+
+```bash
+cp .env.template .env
+```
+
+The template lists every `WOP_*` option supported by `translate`, including input folder, pipeline stages, engine selection, recording layout, preprocessing, GPU selection, decoding, and fusion. It also lists the documented library/runtime environment overrides. The file uses simple `KEY=VALUE` lines; blank lines and lines beginning with `#` are ignored. Existing process environment variables win over values in `.env`. The repository ignores `.env` and other local `.env.*` files, while explicitly allowing `.env.template` to be committed.
 
 Examples:
 
