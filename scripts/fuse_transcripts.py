@@ -454,23 +454,33 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
             log("Traceback follows:")
             import traceback
             log(traceback.format_exc().rstrip())
-
-    if track_errors:
-        common._write_atomic(final_dir / "decisions.json", json.dumps(
-            {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
-             "min_conf": args.min_conf, "tracks": decisions, "track_errors": track_errors},
-            ensure_ascii=False, indent=2))
-        log(f"{src.name}: incomplete fusion; successful tracks retained, merged final not updated")
-        return {"_errors": track_errors}
+            log(f"{src.name} [{labels[kind]}]: continuing with remaining tracks")
 
     if not labelled:
+        if track_errors:
+            common._write_atomic(final_dir / "decisions.json", json.dumps(
+                {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
+                 "min_conf": args.min_conf, "tracks": decisions, "track_errors": track_errors},
+                ensure_ascii=False, indent=2))
+            log(f"{src.name}: no track fused successfully; continuing with remaining recordings")
+            return {"_errors": track_errors}
         return None
+
+    # Preserve any successful track even when its companion track failed. The merged output is
+    # explicitly marked partial in decisions.json, and the non-zero status still reaches run_all.
     common.write_merged(final_dir, src.stem, labelled)
     for ext, dst in (("txt", layout.final_txt(src)), ("srt", layout.final_srt(src))):
         common._write_atomic(dst, layout.engine_merged(src, "final", ext).read_text(encoding="utf-8"))
+    decision_data = {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
+                     "min_conf": args.min_conf, "tracks": decisions}
+    if track_errors:
+        decision_data["track_errors"] = track_errors
     common._write_atomic(final_dir / "decisions.json", json.dumps(
-        {"recording": src.name, "judge": None if args.no_llm else args.judge_id, "min_conf": args.min_conf,
-         "tracks": decisions}, ensure_ascii=False, indent=2))
+        decision_data, ensure_ascii=False, indent=2))
+    if track_errors:
+        log(f"{src.name}: wrote PARTIAL final from {', '.join(label for label, _ in labelled)}; "
+            f"failed tracks: {', '.join(labels[k] for k in track_errors)}; continuing with remaining recordings")
+        return {"_errors": track_errors}
     log(f"wrote {layout.final_txt(src)}")
     return decisions
 
