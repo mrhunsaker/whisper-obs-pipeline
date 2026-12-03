@@ -428,25 +428,40 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
         log(f"skipping (final is up to date): {src.name}")
         return None
 
-    labelled, decisions = [], {}
+    labelled, decisions, track_errors = [], {}, {}
     final_dir.mkdir(parents=True, exist_ok=True)
     for kind in layout.KINDS:
-        cands = [c for c in (load_candidate(src, t, kind) for t in tags) if c is not None]
-        if not cands:
-            log(f"{src.name} [{labels[kind]}]: no engine output found, skipping this track")
-            continue
-        log(f"{src.name} [{labels[kind]}]: fusing {len(cands)} engine(s): {', '.join(c.tag for c in cands)}")
-        segs, rep = fuse_track(cands, get_judge() if not args.no_llm else None, hints[kind], rank,
-                               args.min_conf, args.judge_all, args.context_words, args.max_options)
-        log(f"{src.name} [{labels[kind]}]: {len(rep.get('regions', []))} disagreement region(s) "
-            f"{dict(rep['counts'])}")
-        meta = {"label": labels[kind], "fused_from": rep["engines"], "judge": None if args.no_llm else args.judge_id,
-                "counts": rep["counts"]}
-        common._write_atomic(layout.engine_json(src, "final", kind),
-                             json.dumps(common.whispercpp_json("final", args.judge_id, segs, "en", meta),
-                                        ensure_ascii=False, indent=2))
-        labelled.append((labels[kind], segs))
-        decisions[kind] = rep
+        try:
+            cands = [c for c in (load_candidate(src, t, kind) for t in tags) if c is not None]
+            if not cands:
+                log(f"{src.name} [{labels[kind]}]: no engine output found, skipping this track")
+                continue
+            log(f"{src.name} [{labels[kind]}]: fusing {len(cands)} engine(s): {', '.join(c.tag for c in cands)}")
+            segs, rep = fuse_track(cands, get_judge() if not args.no_llm else None, hints[kind], rank,
+                                   args.min_conf, args.judge_all, args.context_words, args.max_options)
+            log(f"{src.name} [{labels[kind]}]: {len(rep.get('regions', []))} disagreement region(s) "
+                f"{dict(rep['counts'])}")
+            meta = {"label": labels[kind], "fused_from": rep["engines"],
+                    "judge": None if args.no_llm else args.judge_id, "counts": rep["counts"]}
+            common._write_atomic(layout.engine_json(src, "final", kind),
+                                 json.dumps(common.whispercpp_json("final", args.judge_id, segs, "en", meta),
+                                            ensure_ascii=False, indent=2))
+            labelled.append((labels[kind], segs))
+            decisions[kind] = rep
+        except Exception as e:  # noqa: BLE001
+            track_errors[kind] = f"{type(e).__name__}: {e}"
+            log(f"FAILED: {src.name} [{labels[kind]}]: {track_errors[kind]}")
+            log("Traceback follows:")
+            import traceback
+            log(traceback.format_exc().rstrip())
+
+    if track_errors:
+        common._write_atomic(final_dir / "decisions.json", json.dumps(
+            {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
+             "min_conf": args.min_conf, "tracks": decisions, "track_errors": track_errors},
+            ensure_ascii=False, indent=2))
+        log(f"{src.name}: incomplete fusion; successful tracks retained, merged final not updated")
+        return {"_errors": track_errors}
 
     if not labelled:
         return None
@@ -509,18 +524,25 @@ def run(argv: Optional[list[str]] = None, judge_factory=None) -> int:
                            else Judge(args.judge_id, args.device, not args.no_cpu_fallback, args.threads))
         return holder["j"]
 
-    done = 0
+    done = failures = 0
     for src in layout.expand_inputs(args.inputs):
         if src.suffix.lower() == ".mp4" and src.with_suffix(".mkv").exists():
             continue
         try:
-            if fuse_recording(src, args, get_judge) is not None:
+            result = fuse_recording(src, args, get_judge)
+            if result is not None and result.get("_errors"):
+                failures += 1
+            elif result is not None:
                 done += 1
         except Exception as e:  # noqa: BLE001
+            failures += 1
             log(f"FAILED: {src.name}: {type(e).__name__}: {e}")
-            return 1
-    log(f"done: {done} recording(s) fused")
-    return 0
+            log("Traceback follows:")
+            import traceback
+            log(traceback.format_exc().rstrip())
+            continue
+    log(f"done: {done} recording(s) fused; {failures} recording(s) with errors")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
