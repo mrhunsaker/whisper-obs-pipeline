@@ -238,6 +238,12 @@ with tempfile.TemporaryDirectory() as td:
     segs, rep = fuse.fuse_track(cands, None, "x", rank)
     check(rep["counts"] == {"priority": 1}, "no judge: plurality/priority decides")
 
+    # An alignment boundary can map to the candidate's end position, which is not a word index.
+    short_donor = fuse.Cand("short", fuse.units_from_segments(["alpha"]), [(0, 1000, "alpha")], 1.0)
+    long_pivot = fuse.Cand("long", fuse.units_from_segments(["alpha beta"]), [(0, 1000, "alpha beta")], 0.0)
+    check(fuse._mapped_surface(long_pivot, short_donor, [0, 1, 1], 1) == "beta",
+          "out-of-range donor boundary falls back to pivot surface")
+
     built = []
     fuse.run([str(folder), "--force", "--engines", "granite41,funasr,parakeet", "--no-llm"],
              judge_factory=lambda a: built.append(1) or FakeJudge())
