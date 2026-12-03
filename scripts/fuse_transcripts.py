@@ -145,6 +145,14 @@ def find_regions(all_ops) -> list[tuple[int, int]]:
     return [(a, b) for a, b in regions]
 
 
+def _mapped_surface(pivot: Cand, donor: Cand, lo: list, i: int) -> str:
+    """Use donor formatting when its mapped word index exists; otherwise use the pivot."""
+    j = lo[i] if i < len(lo) else None
+    if j is not None and 0 <= j < len(donor.units):
+        return donor.units[j].surface
+    return pivot.units[i].surface
+
+
 def choose_pivot(cands: list[Cand], rank: dict[str, int]) -> int:
     if len(cands) == 1:
         return 0
@@ -302,8 +310,7 @@ def fuse_track(cands: list[Cand], judge, hint: str, rank: dict[str, int], min_co
     def pivot_surface(i: int) -> str:
         if donor == pi:
             return pivot.units[i].surface
-        j = maps[donor][0][i]
-        return cands[donor].units[j].surface if j is not None else pivot.units[i].surface
+        return _mapped_surface(pivot, cands[donor], maps[donor][0], i)
 
     out: list[tuple[str, str]] = []  # (norm, surface)
     idx = 0
