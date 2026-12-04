@@ -20,6 +20,8 @@ import common  # noqa: E402
 ENGINE_SCRIPTS = [
     ("granite_pipeline", "IBM Granite Speech (5.0 and 4.1)"),
     ("distil_pipeline", "Distil-Whisper large-v3"),
+    ("qwen_pipeline", "Qwen3-ASR 1.7B"),
+    ("qwen06_pipeline", "Qwen3-ASR 0.6B"),
     ("nemotron_pipeline", "NVIDIA Nemotron 3.5 ASR"),
     ("whisper_pipeline", "OpenAI Whisper (PyTorch)"),
     ("parakeet_pipeline", "NVIDIA Parakeet TDT"),
