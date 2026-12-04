@@ -10,7 +10,7 @@ Different model families make different mistakes. Independent outputs provide ca
 
 ## Which models are actually run?
 
-The Python registry contains ten tags: eight default engines (`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron`, `qwen`) and two optional engines (`distil`, `qwen06`). Distil-Whisper is an English-only Whisper-family sibling; Qwen3-ASR 0.6B shares the Qwen3-ASR family with the default 1.7B model. Both are optional to avoid giving related model families extra default votes. Use `--engines distil` or `--engines qwen06` to run one alone, or `--engines all` to run all ten. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
+The Python registry contains eleven tags: seven default engines (`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `nemotron`, `qwen`) and four optional engines (`distil`, `qwen06`, `moonshine`, `sensevoice`). Distil-Whisper and Qwen3-ASR 0.6B are optional to avoid overweighting related Whisper and Qwen families. Moonshine and SenseVoice are CPU-only int8 ONNX models for edge/mobile-style inference. Use `--engines distil`, `--engines qwen06`, `--engines moonshine` or `--engines sensevoice` to run one alone, or `--engines all` to run all eleven. Fun-ASR-Nano was removed after it produced repeated fragments such as “one one one two two” in the target workload; its 800M MLT sibling is not a larger replacement. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
 
 The original whisper.cpp Bash pipeline is a separate application, not an ASR engine in the Python registry.
 
@@ -20,7 +20,7 @@ No. Use `--engines granite41,parakeet` to select a subset, or `--skip-engines wh
 
 ## Which engines accept the dictionary?
 
-The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen, Fun-ASR and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives free-form context; Fun-ASR receives prompt text and keywords; Granite receives a keyword list. Parakeet, Kyutai and Nemotron do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
+The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives free-form context; Granite receives a keyword list. Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
 
 ## Why are some promising models not included?
 
@@ -50,7 +50,7 @@ Use `ffmpeg -i file.mkv` to inspect the stream list first.
 
 ## Why are some engines CPU-only?
 
-Parakeet runs through `onnx-asr` and ONNX Runtime to avoid NeMo or Transformers 5.x dependencies that conflict with the project's pinned ROCm PyTorch environment. The configured ONNX runtime has no ROCm execution provider, so Parakeet is CPU-only. Other PyTorch engines can use ROCm where available.
+Parakeet uses `onnx-asr` and ONNX Runtime; Moonshine and SenseVoice use `sherpa-onnx`. These are separate CPU inference paths and do not load PyTorch models onto the ROCm GPU. Moonshine and SenseVoice are included specifically as compact mobile/edge-oriented models. Other PyTorch engines can use ROCm where available.
 
 ## Does the LLM write or rewrite transcript text?
 
