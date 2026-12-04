@@ -115,6 +115,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Language:** Supports automatic language identification or an explicit language via `--language`.
 - **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.
 - **Loading:** bfloat16 on GPU and float32 on CPU. On AMD, the normal PyTorch HIP device path is used with `attn_implementation="sdpa"`; this avoids a FlashAttention dependency and uses PyTorch's supported attention kernels. No CUDA-only extension or `torch.compile` path is required.
+- **Offline:** The prefetch command downloads the full checkpoint snapshot. When `--offline` is set, the processor and model loaders both use `local_files_only=True` in addition to the shared Hugging Face offline environment flags.
 - **Hardware qualification:** The ROCm code path is configured for the AMD GPU, but actual inference on the RX 7700S remains to be tested locally.
 
 ## NVIDIA Nemotron 3.5 ASR — `nemotron`
@@ -125,14 +126,9 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Runtime:** Native `AutoModelForRNNT` and `AutoProcessor`, used in offline generation mode on the common pipeline's pre-segmented audio.
 - **Vocabulary:** The standard documented processor path has no dictionary/hotword parameter, so this engine does not receive `--prompt`.
 - **Output:** This adapter returns decoded text; streaming caches and timestamp alignment are not currently retained in the pipeline's output.
-- **Offline:** The standard model-prefetch command downloads the complete Hugging Face snapshot, including processor/tokenizer/configuration assets. With `--offline`, both the shared runtime and Qwen's `from_pretrained` calls enforce local-only loading.
+- **Offline:** The standard model-prefetch command downloads the complete Hugging Face snapshot, including processor/tokenizer/configuration assets. With `--offline`, the shared Hugging Face offline environment flags prevent network access.
 - **Qualification:** The wrapper has smoke-level coverage only; actual model loading and ROCm execution on the RX 7700S remain to be tested.
 
-
-- **Runtime:** NVIDIA NeMo `SALM.from_pretrained`; this is not a Transformers model.
-- **Prompting:** Uses the model's audio-locator token in a task prompt. The shared dictionary is appended as vocabulary guidance.
-- **Output:** Generated token IDs are decoded through the model tokenizer; word-level timestamps are not retained.
-- **Qualification:** The upstream model is documented for NVIDIA GPU architectures. ROCm/AMD support is not established; CPU fallback remains available. This wrapper has smoke-level coverage only, not real model inference.
 
 ## Granite Speech — `granite` and `granite41`
 
@@ -180,6 +176,7 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 | Candidate | Dictionary / context capability | Compatibility and decision |
 |---|---|---|
+| Canary-Qwen / NeMo SALM integration (removed) | Model-specific audio-locator prompt | Removed from the active registry because its CUDA-specific PyTorch dependency path conflicts with the shared ROCm environment; do not treat the retained historical notes as a supported engine. |
 | [Microsoft VibeVoice-ASR-HF](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | Dedicated model-specific prompt path; not integrated with `.dictionary` | 16.7 GB BF16 weights alone, before inference overhead; exceeds both 8 GB and 16 GB targets. Research-only; see [higher-memory candidates](future-engines.md). |
 | [Mistral Voxtral Mini 3B 2507](https://huggingface.co/mistralai/Voxtral-Mini-3B-2507) | Model card does not document the project's dictionary interface | About 9.5 GB FP16/BF16 GPU memory per model card; not a fit for 8 GB. A 16 GB GPU is a more plausible evaluation target, pending ROCm validation. See [higher-memory candidates](future-engines.md). |
 
