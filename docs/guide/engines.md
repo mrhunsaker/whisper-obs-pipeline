@@ -1,6 +1,6 @@
 # Speech engines and models
 
-The `translate` application registers **nine Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **ten Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper and Qwen3-ASR 0.6B. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints; including them by default would give those model families extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
 The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for Voxtral.
 
@@ -19,7 +19,7 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |\n| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Qwen3-ASR compact checkpoint, 30 languages | Transformers 5.13+ native | Same PyTorch ROCm/HIP + BF16 + SDPA adapter; target unvalidated | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
@@ -40,7 +40,7 @@ The table below records the latest publicly surfaced Open ASR results for the ac
 | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | 7.88% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
 | [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) (optional) | — | No directly comparable current aggregate located | The model card reports separate short-/long-form evaluations and says it is within 0.2 WER points of Whisper on the ESB benchmark; those are not a substitute for a matching Open ASR aggregate |
 
-**Interpretation:** these are published reference scores, not a controlled head-to-head run of the exact wrappers and settings in this repository. The leaderboard has changed its dataset composition and scoring versions over time; the Granite 4.1, Kyutai, and VibeVoice figures above come from older model-card evaluations, so the numbers should not be treated as a strict ranking against the newer nine-set results. VibeVoice-ASR is excluded from this 8 GB GPU-targeted project because its published BF16 checkpoint is approximately 16.7 GB, before inference overhead. The models also differ in decoding settings, language coverage, and evaluation date. For a meaningful ranking on your recordings, use the same locally held-out reference set and the project's comparison report.
+**Interpretation:** these are published reference scores, not a controlled head-to-head run of the exact wrappers and settings in this repository. The leaderboard has changed its dataset composition and scoring versions over time; the Granite 4.1, Kyutai, and VibeVoice figures above come from older model-card evaluations, so the numbers should not be treated as a strict ranking against the newer nine-set results. VibeVoice-ASR-HF is not implemented for the 8 GB target: its published BF16 checkpoint is 16.7 GB before runtime overhead. See [larger-memory candidates](future-engines.md) for VibeVoice and Voxtral. The models also differ in decoding settings, language coverage, and evaluation date. For a meaningful ranking on your recordings, use the same locally held-out reference set and the project's comparison report.
 
 Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](https://github.com/huggingface/open_asr_leaderboard), [latest English short-form results dataset](https://huggingface.co/datasets/hf-audio/open-asr-leaderboard-results), [Granite 4.1 evaluation record](https://huggingface.co/ibm-granite/granite-speech-4.1-2b/blob/main/.eval_results/open_asr_leaderboard.yaml), [Kyutai model-card evaluation](https://huggingface.co/kyutai/stt-2.6b-en), [VibeVoice evaluation](https://huggingface.co/microsoft/VibeVoice-ASR-HF), and [Distil-Whisper model card](https://huggingface.co/distil-whisper/distil-large-v3).
 
@@ -90,6 +90,17 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Vocabulary:** The native Transformers processor accepts both a free-form `prompt` and a `keywords` list. The shared `.dictionary` terms are passed as contextual prompt text and parsed into the native keyword list.
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
+
+## Qwen3-ASR 0.6B — `qwen06` (optional)
+
+- **Checkpoint:** [`Qwen/Qwen3-ASR-0.6B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf), Apache-2.0; supports 30 languages.
+- **Code:** `scripts/qwen06_pipeline.py`, reusing the native Qwen adapter in `scripts/qwen_pipeline.py`.
+- **Runtime:** Native Transformers `AutoProcessor` and `AutoModelForMultimodalLM`, supported from Transformers 5.13.0.
+- **Weights / memory:** The published checkpoint is approximately 1.56 GB on disk. BF16 weight storage is approximately 1.2 GB; runtime activations and audio buffers add to that. This is comfortably below the 8 GB weight budget, but peak VRAM must be measured on the target ROCm GPU before calling it validated.
+- **Hardware path:** Same PyTorch ROCm/HIP, BF16 and SDPA path as Qwen 1.7B. No FlashAttention, CUDA-only extension, or `torch.compile` requirement.
+- **Selection:** Optional, not part of the default engine set, because it shares the Qwen3-ASR architecture with the 1.7B default engine and could overweight correlated votes. Select with `--engines qwen06` or include it with `--engines all`.
+- **Offline:** `translate --download-models --engines qwen06 --no-judge` prefetches the full snapshot; use `--offline` for local-only loading.
+- **Validation:** The adapter is covered by stubbed smoke checks; actual RX 7700S inference and peak VRAM remain untested.
 
 ## Qwen3-ASR 1.7B — `qwen`
 
