@@ -145,6 +145,9 @@ That fetches the eight default ASR models and the default Granite fusion judge. 
 
 ```bash
 uv run translate --download-models --engines all --judge qwen
+
+# Compact Qwen ASR only, without downloading a fusion judge
+uv run translate --download-models --engines qwen06 --no-judge
 ```
 
 To put the cache on a secondary drive, use `--model-cache PATH` on the download command and every later inference command. For example:
