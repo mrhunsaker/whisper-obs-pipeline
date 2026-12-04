@@ -5,7 +5,7 @@
 **Purpose:** a practical inventory of the principal software, model checkpoints, and external tools used by this pipeline. It is intended to help identify third-party terms before changing the license of project-authored code or redistributing a build.
 
 !!! warning "Not legal advice; not a complete software bill of materials"
-    This is a source-based inventory of the declared direct dependencies, registered model IDs, documented external tools, and documentation build stack. The current `uv.lock` contains 104 package records, including transitive packages and platform-specific variants. It does not contain a complete SPDX license expression for every resolved artifact. Those transitive packages, native libraries, wheel contents, and the exact FFmpeg/GPU binaries have not all been individually audited here. Do not treat this page as a legal clearance or a substitute for a generated SBOM and review of the exact artifacts you distribute.
+    This is a source-based inventory of the declared direct dependencies, registered model IDs, documented external tools, and documentation build stack. The committed `uv.lock` has not yet been regenerated for the newly added sherpa-onnx dependency; run `uv lock` before relying on a locked environment. The lockfile also contains transitive packages and platform-specific variants. It does not contain a complete SPDX license expression for every resolved artifact. Those transitive packages, native libraries, wheel contents, and the exact FFmpeg/GPU binaries have not all been individually audited here. Do not treat this page as a legal clearance or a substitute for a generated SBOM and review of the exact artifacts you distribute.
 
 ## 1. Important distinction: the project license does not relicense dependencies
 
