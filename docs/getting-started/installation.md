@@ -87,7 +87,7 @@ The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The pro
 
 **Important for ROCm users:** uv syncs the project environment for each `uv run`. Pass `--extra rocm` to every `uv run` command, not just the initial `uv sync`; otherwise uv removes the ROCm wheels and restores the default PyPI PyTorch packages. Alternatively, use `uv run --no-sync` after a successful ROCm sync.
 
-The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen ASR is intentionally not installed because its `qwen-asr` package pins Transformers to 4.57.6; the legacy wrapper remains in the repository but is not part of `translate`.
+The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen3-ASR uses the native Transformers implementation (supported upstream from 5.13.0); no `qwen-asr` wrapper dependency is installed.
 
 Keep `pytorch-triton-rocm` on the ROCm index; do not replace it with the generic PyPI `triton` package.
 
@@ -141,7 +141,7 @@ For a planned offline deployment, complete dependency installation and install F
 uv run translate --download-models
 ```
 
-That fetches the seven default ASR models and the default Granite fusion judge. To include optional Distil-Whisper and use Qwen3-1.7B as the fusion judge:
+That fetches the eight default ASR models and the default Granite fusion judge. To include optional Distil-Whisper and use Qwen3-1.7B as the separate fusion judge:
 
 ```bash
 uv run translate --download-models --engines all --judge qwen
