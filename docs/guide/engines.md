@@ -185,7 +185,7 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 ## Fun-ASR-Nano removed from the registry
 
-The previous `funasr` adapter used `FunAudioLLM/Fun-ASR-Nano-2512-hf` (800M parameters). In the target workload it produced repeated fragments such as “one one one two two,” so it has been removed from the registry and model downloader rather than included as a default fusion vote. The alternative `Fun-ASR-MLT-Nano-2512` checkpoint is also 800M parameters, so it is not a larger-capacity replacement. The upstream model family lists a 7.7B Fun-ASR model, but it is not the same public native Transformers checkpoint and is not a suitable fit for the current 8 GB GPU target. No Fun-ASR engine is currently supported by this project.
+The previous `funasr` adapter used `FunAudioLLM/Fun-ASR-Nano-2512-hf` (800M parameters). In the target workload it produced repeated fragments such as “one one one two two,” so it has been removed from the registry and model downloader rather than included as a default fusion vote. The alternative `Fun-ASR-MLT-Nano-2512` checkpoint is also 800M parameters, so it is not a larger-capacity replacement. The upstream comparison lists a 7.7B Fun-ASR model but marks it non-open-source; its estimated BF16 weights alone are about 15.4 GB before runtime overhead. It is not a public local checkpoint suitable for this project, and a 16 GB GPU would not provide comfortable headroom. No Fun-ASR engine is currently supported by this project.
 
 ## Other candidates evaluated
 
