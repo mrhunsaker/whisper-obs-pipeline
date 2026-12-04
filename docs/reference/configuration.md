@@ -92,7 +92,7 @@ uv run translate --download-models
 uv run translate --download-models --engines all --judge qwen
 ```
 
-The first command downloads all default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and uses Qwen3-1.7B as the judge. Select a subset with `--engines whisper,granite,parakeet`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
+The first command downloads all default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and uses Qwen3-1.7B as the judge. Select a subset with `--engines whisper,granite,parakeet,qwen`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
 
 Then run with strict offline enforcement:
 
