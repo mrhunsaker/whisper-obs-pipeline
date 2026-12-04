@@ -3,7 +3,7 @@
 This page tracks models that are interesting but exceed the current 8 GB GPU-memory target, or require a separate runtime validation. Qwen3-ASR 0.6B is now implemented as an optional compact engine; the larger models below remain research candidates.
 
 > [!NOTE]
-> Neither VibeVoice nor Voxtral is part of the supported engine registry. Their memory estimates are model-card or published runtime figures, not measurements on this AMD ROCm system.
+> VibeVoice, Voxtral and the 7.7B Fun-ASR benchmark model are not part of the supported engine registry. Their memory estimates are model-card or parameter-based figures, not measurements on this AMD ROCm system.
 
 ## Memory tiers
 
