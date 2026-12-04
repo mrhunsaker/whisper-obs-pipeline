@@ -16,6 +16,34 @@ It writes:
 
 Only engines named by `--engines` participate. Missing engine output is ignored; a track with only one available candidate is copied unchanged. Microphone and screen-reader fusion are isolated: an exception while processing one track does not discard a successful result from the other track.
 
+## Fusion decision flow
+
+The microphone and screen-reader tracks follow the same algorithm in separate error boundaries. One track can fail without discarding a successful result from the other.
+
+```mermaid
+flowchart TD
+  A[Load engine transcript JSON] --> B[Split mic and NVDA tracks]
+  B --> C[Normalize words and choose medoid pivot]
+  C --> D[Align candidates and group disagreement regions]
+  D --> E{Strict majority?}
+  E -->|Yes| F[Accept majority reading]
+  E -->|No| G{LLM judge enabled?}
+  G -->|Yes| H[Score candidate option letters]
+  H --> I{Confidence at least min-conf?}
+  I -->|Yes| J[Accept judge-selected candidate]
+  I -->|No| K[Plurality, then priority tie-break]
+  G -->|No| K
+  F --> L[Restore formatting and timing]
+  J --> L
+  K --> L
+  L --> M{Track succeeded?}
+  M -->|Yes| N[Preserve fused track output]
+  M -->|No| O[Record track_errors]
+  N --> P[Merge successful tracks by time]
+  O --> P
+  P --> Q[Write final files; nonzero status if any track failed]
+```
+
 ## Algorithm
 
 1. Load the JSON transcript for each engine and track.
