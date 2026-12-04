@@ -100,7 +100,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Vocabulary:** `--prompt` / `.dictionary` is passed as free-form context using the model's documented prompt input.
 - **Language:** Supports automatic language identification or an explicit language via `--language`.
 - **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.
-- **Loading:** bfloat16 on GPU and float32 on CPU. ROCm execution on the project's AMD hardware remains to be validated.
+- **Loading:** bfloat16 on GPU and float32 on CPU. On AMD, the normal PyTorch HIP device path is used with `attn_implementation="sdpa"`; this avoids a FlashAttention dependency and uses PyTorch's supported attention kernels. No CUDA-only extension or `torch.compile` path is required.
 
 ## NVIDIA Nemotron 3.5 ASR — `nemotron`
 
@@ -110,7 +110,8 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Runtime:** Native `AutoModelForRNNT` and `AutoProcessor`, used in offline generation mode on the common pipeline's pre-segmented audio.
 - **Vocabulary:** The standard documented processor path has no dictionary/hotword parameter, so this engine does not receive `--prompt`.
 - **Output:** This adapter returns decoded text; streaming caches and timestamp alignment are not currently retained in the pipeline's output.
-- **Qualification:** The wrapper has smoke-level import coverage only; actual model loading and ROCm execution remain to be tested.
+- **Offline:** The standard model-prefetch command downloads the complete Hugging Face snapshot, including processor/tokenizer/configuration assets. With `--offline`, both the shared runtime and Qwen's `from_pretrained` calls enforce local-only loading.
+- **Qualification:** The wrapper has smoke-level coverage only; actual model loading and ROCm execution on the RX 7700S remain to be tested.
 
 
 - **Runtime:** NVIDIA NeMo `SALM.from_pretrained`; this is not a Transformers model.
