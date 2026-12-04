@@ -11,6 +11,7 @@ This page tracks models that are interesting but exceed the current 8 GB GPU-mem
 |---|---:|---|---|
 | [Microsoft VibeVoice-ASR-HF](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | 16.7 GB BF16 checkpoint weights alone; inference overhead is additional | No | Plan for at least 24 GB VRAM for comfortable full-precision inference; a 16 GB card is not enough for the unquantized checkpoint |
 | [Mistral Voxtral Mini 3B 2507](https://huggingface.co/mistralai/Voxtral-Mini-3B-2507) | Approximately 9.5 GB GPU RAM in FP16/BF16 per model card | No | A 16 GB card is a more realistic starting point, subject to runtime overhead and ROCm compatibility |
+| Fun-ASR 7.7B (upstream benchmark model) | Approximately 15.4 GB for BF16 weights by parameter estimate; upstream marks it non-open-source | No | Not a public local checkpoint for this project; even if access becomes available, 16 GB leaves insufficient room for runtime overhead |
 
 These are not directly equivalent measures: VibeVoice's figure is the repository's BF16 weight-file total, while Voxtral's figure is the model card's stated GPU RAM requirement. Leave additional headroom for activations, audio length, framework allocations and the desktop compositor. A nominal 16 GB GPU should not be treated as guaranteed capacity for VibeVoice-ASR-HF in BF16.
 
