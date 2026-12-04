@@ -33,16 +33,16 @@ For the standard eight-engine workflow and default fusion judge:
 uv run --extra rocm translate --download-models
 ```
 
-To include optional Distil-Whisper and use Qwen3-1.7B as the fusion judge:
+To include optional Distil-Whisper and Qwen3-ASR 0.6B, and use Qwen3-1.7B as the fusion judge:
 
 ```bash
 uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
-To fetch only a subset:
+To fetch only a subset, including the compact Qwen variant when desired:
 
 ```bash
-uv run --extra rocm translate --download-models --engines whisper,granite,parakeet,qwen --judge granite
+uv run --extra rocm translate --download-models --engines whisper,granite,parakeet,qwen,qwen06 --judge granite
 ```
 
 If you will fuse by voting only, omit the judge:
@@ -99,7 +99,7 @@ uv run --extra rocm translate ~/Videos/recordings --offline
 uv run --no-sync translate ~/Videos/recordings --offline
 ```
 
-The Qwen ASR snapshot is included in the default prefetch and contains its model weights, processor, tokenizer and configuration files. At inference, Qwen also passes `local_files_only=True` when `--offline` is set. Its GPU path uses PyTorch ROCm/HIP with bfloat16 weights and PyTorch SDPA attention; it does not require FlashAttention or a CUDA-only extension. Actual RX 7700S inference still needs validation on the target machine.
+The Qwen3-ASR 1.7B snapshot is included in the default prefetch. Qwen3-ASR 0.6B is optional; include it with `--engines qwen06` or `--engines all`. Each snapshot contains its model weights, processor, tokenizer and configuration files. At inference, both Qwen variants pass `local_files_only=True` when `--offline` is set. Its GPU path uses PyTorch ROCm/HIP with bfloat16 weights and PyTorch SDPA attention; it does not require FlashAttention or a CUDA-only extension. Actual RX 7700S inference still needs validation on the target machine.
 
 Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. A missing model, tokenizer or processor file causes a load error; the application does not silently switch back to downloading.
 
@@ -108,7 +108,7 @@ Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_
 | Prefetch command | Inference requirement |
 |---|---|
 | `--engines default` (default) | Run the default eight ASR engines |
-| `--engines all` | Run all registered engines, including Distil-Whisper |
+| `--engines all` | Run all ten registered engines, including Distil-Whisper and Qwen3-ASR 0.6B |
 | `--engines whisper,granite,parakeet` | Run only the selected ASR engines |
 | `--judge granite` (default) | Use `--judge granite` or the default judge |
 | `--judge qwen` | Use `--judge qwen` |
