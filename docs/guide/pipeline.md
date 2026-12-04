@@ -36,9 +36,7 @@ uv run translate DIR --steps preprocess
 
 ## Stage 2 — transcription
 
-The orchestrator gets engine definitions from `scripts/engines.py`. The eight default registered tags are:
-
-`whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr` and `nemotron`. The only optional tag is `distil`.
+The orchestrator gets engine definitions from `scripts/engines.py`. The eight default registered tags are `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron` and `qwen`. Optional tags are `distil` and `qwen06`; both are excluded from default fusion voting because they are related to an existing default model family.
 
 Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/funasr/`.
 
@@ -121,4 +119,4 @@ You can select multiple stages, for example `--steps compare,fuse`. The order in
 
 ## Failure behavior and exit codes
 
-A failed engine is recorded and later engines continue unless `--stop-on-error` is set. A stage-level failure is included in the final summary. Exit code 0 means all requested stages reported success; 1 means one or more processing failures or no input media; 2 indicates a command-line or input-folder validation error. Partial outputs can remain after a failure and are useful for resuming or debugging.
+A failed engine is recorded and later engines continue unless `--stop-on-error` is set. During fusion, microphone and screen-reader tracks are handled independently: if one track fails, a successfully fused companion track is still written as a partial final transcript. `final/decisions.json` records `track_errors`; the recording still contributes a failure and the overall command exits non-zero. If neither track succeeds, the error is recorded and later recordings continue. A stage-level failure is included in the final summary. Exit code 0 means all requested stages reported success; 1 means one or more processing failures or no input media; 2 indicates a command-line or input-folder validation error. Partial outputs can remain after a failure and are useful for resuming or debugging.
