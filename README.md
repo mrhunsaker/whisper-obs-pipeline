@@ -62,7 +62,7 @@ This program does not diarize a mixed waveform. The two sources must already be 
 
 The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file. If one track fails during fusion, a successfully fused companion track is retained as a partial final; `final/decisions.json` records `track_errors`, and the run still exits non-zero.
 
-## The eight default Python ASR engines
+## Python ASR engines (eight default, two optional)
 
 | Tag | Default checkpoint | Runtime | Device |
 |---|---|---|---|
@@ -87,7 +87,7 @@ uv run --extra rocm translate --download-models
 uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
-The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and Qwen3-ASR 0.6B, and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
+The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and Qwen3-ASR 0.6B, and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. To prefetch only compact Qwen ASR without a fusion judge, use `uv run --extra rocm translate --download-models --engines qwen06 --no-judge`. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
 
 ```bash
 uv run --extra rocm translate --download-models --model-cache /data/wop-models
@@ -103,7 +103,8 @@ uv run --extra rocm translate --download-models                        # pre-dow
 uv run --extra rocm translate DIR --offline                            # run using cached models only
 uv run --extra rocm translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
 uv run --extra rocm translate DIR                         # all stages and eight default engines
-uv run --extra rocm translate DIR --engines distil                     # optional Distil-Whisper only\nuv run --extra rocm translate DIR --engines qwen06                    # optional compact Qwen3-ASR
+uv run --extra rocm translate DIR --engines distil                     # optional Distil-Whisper only
+uv run --extra rocm translate DIR --engines qwen06                    # optional compact Qwen3-ASR
 uv run --extra rocm translate DIR --engines all                        # all ten registered engines
 uv run --extra rocm translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run --extra rocm translate DIR --skip-engines whisper               # omit one engine
