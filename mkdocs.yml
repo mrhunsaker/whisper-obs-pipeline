@@ -1,6 +1,6 @@
 site_name: whisper-obs-pipeline
 site_description: >-
-  Local transcription of OBS multitrack recordings with seven default speech-recognition engines,
+  Local transcription of OBS multitrack recordings with eight default speech-recognition engines,
   model prefetching, offline inference, comparison, auditable fusion and labelled captions.
 site_url: https://mrhunsaker.github.io/whisper-obs-pipeline/
 repo_url: https://github.com/mrhunsaker/whisper-obs-pipeline
