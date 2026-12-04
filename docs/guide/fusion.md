@@ -26,9 +26,11 @@ flowchart TD
   B --> C[Normalize words and choose medoid pivot]
   C --> D[Align candidates and group disagreement regions]
   D --> E{Strict majority?}
-  E -->|Yes| F[Accept majority reading]
+  E -->|Yes| X{--judge-all enabled?}
+  X -->|No| F[Accept majority reading]
+  X -->|Yes| H[Score candidate option letters]
   E -->|No| G{LLM judge enabled?}
-  G -->|Yes| H[Score candidate option letters]
+  G -->|Yes| H
   H --> I{Confidence at least min-conf?}
   I -->|Yes| J[Accept judge-selected candidate]
   I -->|No| K[Plurality, then priority tie-break]
