@@ -56,11 +56,11 @@ This program does not diarize a mixed waveform. The two sources must already be 
 ## Four processing stages
 
 1. **Preprocess:** ffmpeg extracts the selected tracks as mono 16 kHz WAV files and can remux MKV to MP4 without re-encoding.
-2. **Transcribe:** eight default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper can be selected explicitly.
+2. **Transcribe:** eight default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper and Qwen3-ASR 0.6B can be selected explicitly.
 3. **Compare:** calculate WER/CER against reference text when supplied; otherwise measure inter-engine disagreement.
 4. **Fuse:** align words, accept consensus and strict-majority readings, and use a constrained language model when no strict majority exists.
 
-The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file.
+The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file. If one track fails during fusion, a successfully fused companion track is retained as a partial final; `final/decisions.json` records `track_errors`, and the run still exits non-zero.
 
 ## The eight default Python ASR engines
 
@@ -148,6 +148,10 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 ## Dictionary support
 
 Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), Granite Speech (keyword list). Qwen 1.7B and 0.6B receive the terms as free-form vocabulary context; Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+
+## GPU memory planning
+
+Qwen3-ASR 0.6B is the compact optional Qwen engine (about 1.2 GB of BF16 weights; approximately 1.56 GB for the published checkpoint on disk). This is a weight-size estimate, not a measured peak-VRAM figure; activations and runtime buffers add overhead, and actual RX 7700S inference remains unvalidated. Microsoft VibeVoice-ASR-HF (16.7 GB BF16 weights alone) and Voxtral Mini 3B (about 9.5 GB GPU memory per its model card) are documented as future higher-memory candidates, not supported engines. See [Future ASR candidates](docs/guide/future-engines.md).
 
 ## AMD GPU and tests
 
