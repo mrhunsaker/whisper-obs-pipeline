@@ -183,3 +183,44 @@ They exercise orchestration and output behavior with synthetic media and stubs, 
 ## License
 
 See [LICENSE](LICENSE). Each model has its own license and usage conditions; check the relevant model card before redistributing weights or outputs.
+
+
+## Complete offline preparation (all registered models)
+
+For a reproducible offline setup that includes **all eleven registered ASR engines** and the Qwen3-1.7B fusion judge, run this while connected to the network:
+
+```bash
+uv run --extra rocm translate --download-models --engines all --judge qwen
+```
+
+Use the same engine and judge selection during inference:
+
+```bash
+uv run --extra rocm translate RECORDING_DIR --engines all --judge qwen --offline
+```
+
+For non-ROCm systems, omit `--extra rocm`. The seven-engine default download is intentionally smaller; without `--engines all` the optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine Base and SenseVoice Small checkpoints are not all prefetched. The fusion judge is a separate model selection: `--judge qwen` fetches Qwen3-1.7B for adjudication and is not the same checkpoint as the `qwen` ASR engine. To use the default Granite 4.0 micro judge instead, omit `--judge qwen` and use the same default selection at inference.
+
+The downloader must finish successfully before disconnecting. It reports cached and failed assets and exits non-zero if a requested model cannot be fetched. Install and validate Python dependencies, FFmpeg and GPU drivers/runtimes separately; they are not model-cache contents. See the [offline setup guide](docs/getting-started/offline-models.md).
+
+## Workflow overview
+
+```mermaid
+flowchart TD
+  A[OBS recording with isolated mic and desktop audio] --> B[Discover media and inspect streams]
+  B --> C[FFmpeg extracts mic.wav and nvda.wav]
+  C --> D[Speech activity detection and chunking]
+  D --> E[Selected ASR engines run in isolated subprocesses]
+  E --> F[Per-engine JSON, TXT and SRT]
+  F --> G[Compare engines or reference transcript]
+  G --> H[Align words and form disagreement regions]
+  H --> I{Strict majority?}
+  I -->|Yes| J[Accept majority candidate]
+  I -->|No| K[Optional constrained LLM judge selects a candidate]
+  K --> L[Fallback to plurality and engine priority if needed]
+  J --> M[Audit decisions and merge labelled tracks]
+  L --> M
+  M --> N[Final TXT and SRT]
+```
+
+The diagram describes the normal application path. Preprocessing, transcription, comparison and fusion can also be selected independently with `--steps`; see [How the pipeline works](docs/guide/pipeline.md) and [Fusing transcripts](docs/guide/fusion.md).
