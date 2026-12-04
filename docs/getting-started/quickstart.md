@@ -44,9 +44,9 @@ uv run translate "$HOME\Videos\recordings"
 
 On Linux, use `uv run translate ~/Videos/recordings`.
 
-`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses seven core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano and Nemotron. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
+`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses eight core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano, Nemotron and native Qwen3-ASR. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
-Distil-Whisper large-v3 is registered as an optional eighth engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
+Distil-Whisper large-v3 is registered as an optional ninth engine. It is derived from Whisper large-v3, so it is not enabled by default: counting it as another routine vote would give the Whisper family disproportionate weight. Include it with:
 
 ```bash
 uv run translate ~/Videos/recordings --engines all
@@ -55,10 +55,10 @@ uv run translate ~/Videos/recordings --engines all
 The first inference normally downloads each model's weights, configuration, tokenizer and processor assets into the Hugging Face cache. Later runs reuse those files. To prepare a machine for offline use, first complete `uv sync` (and install FFmpeg), then prefetch the exact ASR engines and fusion judge you plan to run while the machine is online:
 
 ```bash
-# Seven default ASR engines + the default Granite fusion judge
+# Eight default ASR engines + the default Granite fusion judge
 uv run translate --download-models
 
-# All eight registered engines, including optional Distil-Whisper, + Qwen3-1.7B judge
+# All nine registered engines, including optional Distil-Whisper, + Qwen3-1.7B fusion judge
 uv run translate --download-models --engines all --judge qwen
 ```
 
@@ -91,7 +91,7 @@ demo-one.final.srt           matching timed captions
 demo-one/
   audio/mic.wav              16 kHz mono microphone audio
   audio/nvda.wav             16 kHz mono screen-reader audio
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/
                              per-engine JSON, TXT and SRT
   distil/                     present only when selected
   final/decisions.json        audit of disagreement decisions
