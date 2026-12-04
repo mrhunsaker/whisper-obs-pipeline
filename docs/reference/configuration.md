@@ -22,6 +22,7 @@ WOP_TARGET_S=15
 WOP_JOBS=4
 WOP_JUDGE=granite
 WOP_MIN_CONF=0.5
+WOP_MIN_BATTERY=30
 WOP_NO_MP4=1
 ```
 
@@ -117,3 +118,15 @@ Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_
 Use `--device cpu` to force CPU. The default `auto` mode checks whether PyTorch can see a GPU. `--gpu-index` sets `HIP_VISIBLE_DEVICES`; on hybrid laptops, check the index in the runtime environment rather than assuming it matches a desktop GPU index. `--hsa-override` sets `HSA_OVERRIDE_GFX_VERSION` for GPUs whose architecture is not recognized by the installed ROCm release.
 
 Recognized GPU/runtime errors can trigger CPU fallback. `--no-cpu-fallback` disables that behavior and makes the failure visible. Parakeet is CPU-only regardless of this setting. See [AMD GPU and ROCm](../hardware/rocm.md).
+
+## Battery guard
+
+On battery-powered systems, optionally prevent the orchestrator from launching another ASR engine when the reported charge is below a threshold:
+
+```bash
+uv run translate ~/Videos/recordings --min-battery 30
+```
+
+The check runs **between engine subprocesses**. It does not interrupt an engine already running. If the charge is below the threshold (strictly less than; exactly 30% passes for a 30% threshold), or the operating system cannot provide a battery reading, the orchestrator stops before launching the next engine, skips comparison/fusion for that run, preserves completed outputs, and exits with an error status. It does not wait or automatically resume. The option is disabled unless specified. Supported battery reporting uses Linux power-supply sysfs, the Windows system power API, or macOS `pmset`. Use `--min-battery 0` to enable the check while effectively allowing any valid percentage.
+
+The option also accepts the standard `.env` default `WOP_MIN_BATTERY=30`. Command-line arguments override the environment setting.
