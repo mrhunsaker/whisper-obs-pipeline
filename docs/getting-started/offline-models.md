@@ -65,7 +65,7 @@ uv run --extra rocm translate ~/Videos/recordings --offline --model-cache /data/
 On Windows PowerShell:
 
 ```powershell
-uv run --extra rocm translate --download-models --model-cache "D:\ModelCache\whisper-obs-pipeline"
+uv run translate --download-models --model-cache "D:\ModelCache\whisper-obs-pipeline"
 uv run translate "$HOME\Videos\recordings" --offline --model-cache "D:\ModelCache\whisper-obs-pipeline"
 ```
 
