@@ -27,6 +27,18 @@ from common import SR, ModelSpec, run
 SUPPORTS = frozenset({"language", "temperature", "beam_size", "prompt", "max_new_tokens", "threads", "seed"})
 
 
+def model_load_kwargs(dtype, args):
+    """Keep model loading compatible with ROCm and strict offline execution."""
+    return {
+        "dtype": dtype,
+        "attn_implementation": "sdpa",
+        "trust_remote_code": False,
+        "token": False,
+        "local_files_only": bool(getattr(args, "offline", False)),
+        "low_cpu_mem_usage": True,
+    }
+
+
 def load(model_id, device, args):
     import torch
     from transformers import AutoModelForMultimodalLM, AutoProcessor
@@ -39,14 +51,7 @@ def load(model_id, device, args):
         model_id, trust_remote_code=False, token=False, local_files_only=local_only)
     dtype = torch.bfloat16 if device == "cuda" else torch.float32
     model = AutoModelForMultimodalLM.from_pretrained(
-        model_id,
-        dtype=dtype,
-        attn_implementation="sdpa",
-        trust_remote_code=False,
-        token=False,
-        local_files_only=local_only,
-        low_cpu_mem_usage=True,
-    )
+        model_id, **model_load_kwargs(dtype, args))
     model = model.to("cuda:0" if device == "cuda" else "cpu").eval()
     return model, processor
 
