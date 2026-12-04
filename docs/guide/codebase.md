@@ -12,7 +12,7 @@ The data flow is:
 flowchart TD
   A[Recording file] --> B[preprocess.py / ffmpeg]
   B --> C[mic.wav and nvda.wav at 16 kHz]
-  C --> D[Eight default engine subprocesses (optional Distil-Whisper and Qwen3-ASR 0.6B with --engines all)]
+  C --> D[Seven default engine subprocesses (four optional engines with --engines all)]
   D --> E[Per-engine JSON and merged TXT/SRT]
   E --> F[compare_models.py]
   E --> G[fuse_transcripts.py]
@@ -72,7 +72,7 @@ The speech detector is energy-based, not a neural VAD. It calculates 30 ms frame
 
 ### `scripts/engines.py` — engine registry
 
-Defines ten registered engine tags, their script filenames, fixed extra arguments, descriptive notes, vocabulary-prompt support and whether each engine runs by default. `DEFAULT_TAGS` contains eight engines, including native Qwen3-ASR 1.7B; `ALL_TAGS` also includes optional Distil-Whisper and Qwen3-ASR 0.6B. The priority list is used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
+Defines eleven registered engine tags, their script filenames, fixed extra arguments, descriptive notes, vocabulary-prompt support and whether each engine runs by default. `DEFAULT_TAGS` contains seven engines, including native Qwen3-ASR 1.7B; `ALL_TAGS` also includes optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice. The priority list is used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
 
 ### `scripts/textnorm.py` — word normalization
 
@@ -92,6 +92,8 @@ Each wrapper defines a model-specific `load()` and `infer()` function, a set of 
 | `scripts/distil_pipeline.py` | `distil` (optional) | English-only Distil-Whisper large-v3; reuses the Whisper wrapper and dictionary initial-prompt path. |
 | `scripts/qwen_pipeline.py` | `qwen` | Native Transformers `AutoModelForMultimodalLM` and `AutoProcessor`; shared adapter for Qwen3-ASR, vocabulary context and parsed text/language output. |
 | `scripts/qwen06_pipeline.py` | `qwen06` (optional) | Reuses the native Qwen adapter with the 0.6B checkpoint and a distinct output tag. |
+| `scripts/moonshine_pipeline.py` | `moonshine` (optional) | sherpa-onnx CPU-only Moonshine Base int8 ONNX adapter. |
+| `scripts/sensevoice_pipeline.py` | `sensevoice` (optional) | sherpa-onnx CPU-only SenseVoice Small int8 ONNX adapter. |
 | `scripts/granite_pipeline.py` | `granite`, `granite41` | One wrapper for both checkpoints; builds transcription/translation prompts; processor plus speech seq2seq model. |
 | `scripts/parakeet_pipeline.py` | `parakeet` | ONNX Runtime through `onnx-asr`; int8 by default; CPU-only; greedy recognition. |
 | `scripts/kyutai_pipeline.py` | `kyutai` | Resamples 16 kHz chunks to 24 kHz; handles streaming flush silence and processor tensor dtype requirements. |
