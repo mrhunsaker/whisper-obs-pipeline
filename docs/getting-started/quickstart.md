@@ -58,9 +58,11 @@ The first inference normally downloads each model's weights, configuration, toke
 # Eight default ASR engines + the default Granite fusion judge
 uv run translate --download-models
 
- # All ten registered engines, including optional Distil-Whisper and Qwen3-ASR 0.6B, + Qwen3-1.7B fusion judge
-uv run translate --download-models --engines qwen06 --no-judge  # compact Qwen ASR only, no fusion judge
+# All ten registered engines, including optional Distil-Whisper and Qwen3-ASR 0.6B, + Qwen3-1.7B fusion judge
 uv run translate --download-models --engines all --judge qwen
+
+# Compact Qwen3-ASR 0.6B only, without a fusion judge
+uv run translate --download-models --engines qwen06 --no-judge
 ```
 
 After the downloads complete, disconnect from the network and run:
