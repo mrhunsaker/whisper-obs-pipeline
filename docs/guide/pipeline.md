@@ -8,7 +8,7 @@ The main application is `run_all.py`, installed as `translate`. It coordinates f
 flowchart TD
   A[Input media folder] --> B[Discover supported files]
   B --> C[Preprocess: extract mic and NVDA WAVs]
-  C --> D[Run eight default ASR engines sequentially]
+  C --> D[Run seven default ASR engines sequentially]
   D --> E[Compare: reference scores or disagreement]
   D --> F[Fuse: align, vote, optional LLM judge]
   E --> G[compare.md / compare.json]
@@ -36,7 +36,7 @@ uv run translate DIR --steps preprocess
 
 ## Stage 2 — transcription
 
-The orchestrator gets engine definitions from `scripts/engines.py`. The eight default registered tags are `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron` and `qwen`. Optional tags are `distil` and `qwen06`; both are excluded from default fusion voting because they are related to an existing default model family.
+The orchestrator gets engine definitions from `scripts/engines.py`. The seven default registered tags are `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `nemotron` and `qwen`. Optional tags are `distil`, `qwen06`, `moonshine` and `sensevoice`. Distil and Qwen 0.6B are related to default model families; Moonshine and SenseVoice are CPU-only mobile/edge ONNX models.
 
 Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/funasr/`.
 
