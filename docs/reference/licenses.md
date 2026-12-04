@@ -15,7 +15,7 @@ Third-party components keep their own licenses. Changing the license on this rep
 
 ## 2. Model checkpoints used by the Python pipeline
 
-The model identifiers below are taken from `scripts/engines.py`, `scripts/download_models.py`, and `scripts/fuse_transcripts.py`. Eight ASR engines are enabled by default; Distil-Whisper and Qwen3-ASR 0.6B are registered but optional. The fusion judge is a separate model from the ASR engines.
+The model identifiers below are taken from `scripts/engines.py`, `scripts/download_models.py`, and `scripts/fuse_transcripts.py`. Seven ASR engines are enabled by default; Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice are registered but optional. The fusion judge is a separate model from the ASR engines.
 
 | Component / model ID | Pipeline role | Published license | Notes |
 |---|---|---|---|
@@ -24,17 +24,18 @@ The model identifiers below are taken from `scripts/engines.py`, `scripts/downlo
 | [IBM Granite Speech 4.1 2B](https://huggingface.co/ibm-granite/granite-speech-4.1-2b) | Default ASR engine | Apache License 2.0 | Separate checkpoint from Granite Speech 5.0. |
 | [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | Default ASR engine; loaded via `onnx-asr` | Creative Commons Attribution 4.0 International (CC BY 4.0) | Attribution is required when exercising rights under this license. The model is downloaded/loaded separately from the Python package license. |
 | [Kyutai STT 2.6B Transformers checkpoint](https://huggingface.co/kyutai/stt-2.6b-en-trfs) | Default ASR engine | CC BY 4.0 | The model card states the model weights are CC BY 4.0. |
-| [FunAudioLLM Fun-ASR-Nano-2512-hf](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512-hf) | Default ASR engine | Apache License 2.0 | The pipeline pins the model repository to a specific revision; keep the model card and revision with any distribution record. |
 | [NVIDIA Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | Default ASR engine | Open Model, Data & Weights License Agreement v1.1 (OpenMDW-1.1) | This is a custom model license, not Apache/MIT. Review the full agreement. If distributing model materials, it requires retaining a copy of the agreement and applicable origin/copyright notices. The agreement also contains a patent/copyright litigation termination clause. |
 | [Qwen3-ASR-1.7B-hf](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) | Default ASR engine | Apache License 2.0 | Native Transformers checkpoint; model repository metadata identifies Apache-2.0. |
 | [Qwen3-ASR-0.6B-hf](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf) | Optional ASR engine (`--engines qwen06` or `all`) | Apache License 2.0 | Native Transformers checkpoint; model repository metadata identifies Apache-2.0. |
 | [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) | Optional ASR engine (`--engines all`) | MIT | The model card says Distil-Whisper inherits the MIT license from OpenAI Whisper. Its model card also identifies training datasets with separate terms; those dataset licenses do not become a general license to redistribute the datasets themselves. |
+| [Moonshine Base English int8 ONNX](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8) | Optional CPU-only ASR engine (`--engines moonshine`) | MIT (Moonshine model license) | Quantized ONNX export; sherpa-onnx is a separate Apache-2.0 runtime dependency. |
+| [SenseVoice Small int8 ONNX](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17) | Optional CPU-only ASR engine (`--engines sensevoice`) | FunASR Model Open Source License Agreement | Quantized ONNX export of SenseVoice Small. Review the model license separately from the sherpa-onnx runtime's Apache-2.0 license. |
 | [IBM Granite 4.0 micro](https://huggingface.co/ibm-granite/granite-4.0-micro) | Default LLM fusion judge | Apache License 2.0 | This is the default judge, not the Granite Speech ASR checkpoint. |
 | [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) | Optional LLM fusion judge (`--judge qwen`) | Apache License 2.0 | Separate from the ASR engine registry. |
 | [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) | Optional LLM fusion judge (`--judge qwen-4b`) | Apache License 2.0 | Larger optional judge. |
 | User-supplied Hugging Face causal-LM ID | Optional fusion judge | Varies by selected model | The CLI accepts a custom Hugging Face model ID. Its license cannot be determined in advance; inspect that exact model card and repository files before use or redistribution. |
 
-**Model-license sources:** the [Whisper model card](https://huggingface.co/openai/whisper-large-v3), [Granite Speech documentation](https://www.ibm.com/granite/docs/models/speech), [Granite 4.0 micro model card](https://huggingface.co/ibm-granite/granite-4.0-micro), [Parakeet model card](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Kyutai model card](https://huggingface.co/kyutai/stt-2.6b-en-trfs), [Fun-ASR model card](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512-hf), [Nemotron model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), [Qwen3-ASR model card](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), [Distil-Whisper model card](https://huggingface.co/distil-whisper/distil-large-v3), and the [Qwen3 model card](https://huggingface.co/Qwen/Qwen3-1.7B).
+**Model-license sources:** the [Whisper model card](https://huggingface.co/openai/whisper-large-v3), [Granite Speech documentation](https://www.ibm.com/granite/docs/models/speech), [Granite 4.0 micro model card](https://huggingface.co/ibm-granite/granite-4.0-micro), [Parakeet model card](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Kyutai model card](https://huggingface.co/kyutai/stt-2.6b-en-trfs), [Nemotron model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), [Qwen3-ASR model card](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), [Distil-Whisper model card](https://huggingface.co/distil-whisper/distil-large-v3), and the [Qwen3 model card](https://huggingface.co/Qwen/Qwen3-1.7B).
 
 ### Model-specific cautions
 
@@ -54,6 +55,7 @@ These packages are declared directly in `pyproject.toml`. The license column ref
 | [huggingface-hub](https://github.com/huggingface/huggingface_hub) | Downloading and caching model repositories | Apache-2.0 | [PyPI metadata](https://pypi.org/project/huggingface-hub/) |
 | [NumPy](https://github.com/numpy/numpy) | Audio arrays and numerical operations | BSD-3-Clause for the core project | Wheels may bundle additional native libraries with their own licenses; NumPy documents those in its [license notes](https://numpy.org/doc/stable/license.html). |
 | [onnx-asr](https://github.com/istupakov/onnx-asr) | Parakeet ONNX inference and model loading | MIT | [PyPI license record](https://pypi.org/project/onnx-asr/) |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Moonshine and SenseVoice CPU ONNX inference | Apache-2.0 | Model weights retain their separate upstream licenses. |
 | [librosa](https://github.com/librosa/librosa) | Audio processing | ISC | [Upstream license](https://github.com/librosa/librosa/blob/main/LICENSE.md) |
 | [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | Transcript comparison and matching | MIT | [Upstream license](https://github.com/rapidfuzz/RapidFuzz/blob/main/LICENSE) |
 | [SoundFile](https://github.com/bastibe/python-soundfile) | WAV/audio file I/O | BSD-3-Clause | The native [libsndfile](https://github.com/libsndfile/libsndfile) library used underneath is LGPL-2.1-or-later; account for it when redistributing a bundled native binary. |
@@ -74,7 +76,7 @@ The direct packages pull in additional packages and native libraries. Examples i
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) publishes under MIT; inspect its wheel and any included execution-provider libraries.
 - [libsndfile](https://github.com/libsndfile/libsndfile) is LGPL-2.1-or-later; SoundFile is its Python wrapper, not a replacement for the native library's terms.
 - NumPy, PyTorch, CUDA, ROCm, and ONNX Runtime wheels may include or depend on separately licensed native code. The exact wheel, platform, and accelerator selection matter.
-- The lockfile has 104 package records, including alternate CPU/ROCm/CUDA variants and transitive dependencies. It is not a license report. Generate a package-level SBOM/license report from the actual target environment for a release.
+- The lockfile package count changes when the new sherpa-onnx dependency is resolved; regenerate the SBOM against the updated lockfile, including alternate CPU/ROCm/CUDA variants and transitive dependencies. It is not a license report. Generate a package-level SBOM/license report from the actual target environment for a release.
 
 ## 4. External programs and optional workflows
 
