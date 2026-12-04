@@ -2,7 +2,7 @@
 
 The `translate` application registers **eleven Python ASR engines**: seven default engines and four optional engines. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints. Moonshine and SenseVoice are optional CPU-only ONNX models intended for efficient on-device/mobile use. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for VibeVoice and Voxtral.
+The shared environment targets `transformers>=5.17.0` for the Transformers-based engines. Moonshine and SenseVoice use the separate `sherpa-onnx` runtime and do not require Transformers at inference. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for higher-memory VibeVoice and Voxtral options.
 
 The application defaults to English. Whisper supports automatic language detection; Nemotron and SenseVoice accept explicit language conditioning. The configured Parakeet v2, Kyutai and Moonshine checkpoints are English-only.
 
@@ -82,6 +82,28 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Timestamps:** Uses Whisper's timestamped output chunks.
 - **Language:** English only. The wrapper forces English when `--language auto` is requested and rejects explicit non-English languages.
 - **Why optional:** Distil-Whisper is derived from the same Whisper large-v3 teacher and shares its architecture. It is useful for speed/accuracy comparison, but should not automatically receive an additional equal vote alongside the independent model families. Run it with `--engines distil`, or include it with `--engines all`.
+
+## Moonshine Base — `moonshine` (optional, CPU-only)
+
+- **Checkpoint:** [`csukuangfj/sherpa-onnx-moonshine-base-en-int8`](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8), the quantized English Moonshine Base model.
+- **Code:** `scripts/moonshine_pipeline.py`.
+- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_moonshine()`.
+- **Device:** CPU only by design. It does not load PyTorch or use the AMD GPU; Moonshine's upstream runtime is intended for on-device/edge transcription.
+- **Input and output:** The common pipeline provides 16 kHz mono chunks; sherpa-onnx accepts the waveform and returns text for the chunk.
+- **Options:** Only `--threads` is applied. The checkpoint is English-only and has no vocabulary-prompt interface.
+- **Offline:** The downloader fetches only `preprocess.onnx`, the int8 encoder/decoders and `tokens.txt`; the adapter uses local cache-only loading when `--offline` is set.
+- **Selection:** Optional (`--engines moonshine`) to keep CPU inference out of the default workload and fusion vote count.
+
+## SenseVoice Small — `sensevoice` (optional, CPU-only)
+
+- **Checkpoint:** [`csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17), the int8 ONNX export of SenseVoice Small.
+- **Code:** `scripts/sensevoice_pipeline.py`.
+- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_sense_voice()` with inverse text normalization enabled.
+- **Languages:** English, Mandarin Chinese, Cantonese, Japanese and Korean. Use `--language auto` or `--language en|zh|yue|ja|ko`.
+- **Device:** CPU only by design. It is not a PyTorch model and does not use the AMD GPU.
+- **Options:** Supports `--language` and `--threads`; it does not accept the shared vocabulary dictionary or prompt.
+- **Offline:** The downloader fetches only the 239 MB `model.int8.onnx` and `tokens.txt`, not the roughly 938 MB full-precision ONNX model. The adapter uses local cache-only loading when `--offline` is set.
+- **Selection:** Optional (`--engines sensevoice`); it adds an independent multilingual CPU candidate, but its language set is narrower than Whisper's.
 
 ## Qwen3-ASR 0.6B — `qwen06` (optional)
 
@@ -178,7 +200,7 @@ The previous `funasr` adapter used `FunAudioLLM/Fun-ASR-Nano-2512-hf` (800M para
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Qwen / Qwen 0.6B | Granite | Parakeet | Kyutai |
+| Shared option | Whisper | Distil | Nemotron | Qwen / Qwen 0.6B | SenseVoice | Moonshine | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
 | `--language` | Code / auto | English-only | ISO code | Locale / auto | Language hint / auto | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | No | Yes | Yes | No | Yes |
