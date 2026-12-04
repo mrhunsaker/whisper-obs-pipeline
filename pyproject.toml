@@ -1,7 +1,7 @@
 [project]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-description = "Transcribe OBS multitrack recordings with seven default ASR engines (including multilingual models) plus optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice and fuse labelled transcripts"
+description = "Transcribe OBS multitrack recordings with seven default ASR engines (including multilingual models) plus optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice; fuse labelled transcripts"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
