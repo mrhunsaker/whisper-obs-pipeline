@@ -17,11 +17,28 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import engines
 
 FUNASR_REVISION = "d93b302ee7fd505e1b3576120fc142fc6f7820e1"
+ENGINE_MODEL_IDS = {
+    "whisper": "openai/whisper-large-v3",
+    "granite": "ibm-granite/granite-speech-5.0-2b",
+    "granite41": "ibm-granite/granite-speech-4.1-2b",
+    "kyutai": "kyutai/stt-2.6b-en-trfs",
+    "funasr": "FunAudioLLM/Fun-ASR-Nano-2512-hf",
+    "nemotron": "nvidia/nemotron-3.5-asr-streaming-0.6b",
+    "qwen": "Qwen/Qwen3-ASR-1.7B-hf",
+    "distil": "distil-whisper/distil-large-v3",
+}
 JUDGES = {
     "granite": "ibm-granite/granite-4.0-micro",
     "qwen": "Qwen/Qwen3-1.7B",
     "qwen-4b": "Qwen/Qwen3-4B",
 }
+
+
+def engine_model_id(tag: str, definition: engines.EngineDef) -> str:
+    """Return the exact HF repository selected by an engine, including registry overrides."""
+    if "--model-id" in definition.args:
+        return definition.args[definition.args.index("--model-id") + 1]
+    return ENGINE_MODEL_IDS[tag]
 
 
 def parse_args(argv=None):
@@ -64,16 +81,7 @@ def main(argv=None) -> int:
         if tag == "parakeet":
             models.append((tag, "onnx-asr:" + (model_id or "nemo-parakeet-tdt-0.6b-v2")))
         else:
-            repo_id = model_id or {
-                "whisper": "openai/whisper-large-v3",
-                "granite": "ibm-granite/granite-speech-5.0-2b",
-                "granite41": "ibm-granite/granite-speech-4.1-2b",
-                "kyutai": "kyutai/stt-2.6b-en-trfs",
-                "funasr": "FunAudioLLM/Fun-ASR-Nano-2512-hf",
-                "nemotron": "nvidia/nemotron-3.5-asr-streaming-0.6b",
-                "qwen": "Qwen/Qwen3-ASR-1.7B-hf",
-                "distil": "distil-whisper/distil-large-v3",
-            }[tag]
+            repo_id = engine_model_id(tag, definition)
             revision = FUNASR_REVISION if tag == "funasr" else None
             models.append((tag, repo_id, revision))
 
