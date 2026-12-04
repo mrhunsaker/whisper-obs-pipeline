@@ -25,6 +25,7 @@ ENGINE_MODEL_IDS = {
     "funasr": "FunAudioLLM/Fun-ASR-Nano-2512-hf",
     "nemotron": "nvidia/nemotron-3.5-asr-streaming-0.6b",
     "qwen": "Qwen/Qwen3-ASR-1.7B-hf",
+    "qwen06": "Qwen/Qwen3-ASR-0.6B-hf",
     "distil": "distil-whisper/distil-large-v3",
 }
 JUDGES = {
