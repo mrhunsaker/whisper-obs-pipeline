@@ -98,21 +98,21 @@ On Windows PowerShell, replace the Linux path with a Windows path, for example `
 ## Common commands
 
 ```bash
-uv run translate --download-models                        # pre-download default ASR models + fusion judge
-uv run translate DIR --offline                            # run using cached models only
-uv run translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
+uv run --extra rocm translate --download-models                        # pre-download default ASR models + fusion judge
+uv run --extra rocm translate DIR --offline                            # run using cached models only
+uv run --extra rocm translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
 uv run --extra rocm translate DIR                         # all stages and eight default engines
-uv run translate DIR --engines distil                     # optional Distil-Whisper only
-uv run translate DIR --engines all                        # all nine registered engines
-uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
-uv run translate DIR --skip-engines whisper               # omit one engine
-uv run translate DIR --steps preprocess                   # split tracks only
-uv run translate DIR --steps compare,fuse                 # analyze existing engine output
+uv run --extra rocm translate DIR --engines distil                     # optional Distil-Whisper only
+uv run --extra rocm translate DIR --engines all                        # all nine registered engines
+uv run --extra rocm translate DIR --engines funasr,granite41,parakeet  # choose a subset
+uv run --extra rocm translate DIR --skip-engines whisper               # omit one engine
+uv run --extra rocm translate DIR --steps preprocess                   # split tracks only
+uv run --extra rocm translate DIR --steps compare,fuse                 # analyze existing engine output
 uv run --extra rocm translate DIR --steps fuse --judge qwen --force    # re-fuse with another judge
-uv run translate DIR --steps fuse --no-llm --force        # voting only
-uv run translate DIR --device cpu                         # force CPU inference
-uv run translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mapping
-uv run translate DIR --prompt "NVDA, JAWS, ARIA"           # vocabulary hint
+uv run --extra rocm translate DIR --steps fuse --no-llm --force        # voting only
+uv run --extra rocm translate DIR --device cpu                         # force CPU inference
+uv run --extra rocm translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mapping
+uv run --extra rocm translate DIR --prompt "NVDA, JAWS, ARIA"           # vocabulary hint
 ```
 
 The main command accepts a folder and scans it non-recursively. `qwen` is a native Transformers ASR engine using `Qwen/Qwen3-ASR-1.7B-hf`; it does not install the legacy `qwen-asr` wrapper. `--judge qwen` remains a separate fusion-LLM selection and uses `Qwen/Qwen3-1.7B`, not the ASR checkpoint. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
