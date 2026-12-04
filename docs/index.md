@@ -43,7 +43,7 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `granite` | IBM Granite Speech 5.0 2B | Transformers | ROCm GPU, CPU fallback |
 | `funasr` | Fun-ASR-Nano 0.8B | Transformers 5.17+ | GPU not validated; CPU fallback |
 | `nemotron` | NVIDIA Nemotron 3.5 ASR 0.6B | Transformers 5.13+ | ROCm/CPU (not model-tested) |
-| `qwen` | Qwen3-ASR 1.7B HF | Transformers 5.13+ (native) | ROCm/CPU (not model-tested) |
+| `qwen` | Qwen3-ASR 1.7B HF | Transformers 5.13+ (native) | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated |
 | `granite41` | IBM Granite Speech 4.1 2B | Transformers | ROCm GPU, CPU fallback |
 | `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
 | `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
