@@ -8,7 +8,7 @@ This project can use an AMD GPU through a ROCm-enabled PyTorch installation. CPU
 |---|---|---|
 | `whisper`, `granite`, `granite41`, `kyutai`, `qwen`, `qwen06`, `distil` | Yes | PyTorch ROCm build; Qwen uses BF16 + SDPA |
 | The fusion model (Qwen3 / Granite) | Yes | PyTorch ROCm build |
-| `parakeet` | No | ONNX Runtime on the CPU; no ROCm execution provider is installed |
+| `parakeet`, `moonshine`, `sensevoice` | No | CPU-only ONNX runtimes; sherpa-onnx handles Moonshine and SenseVoice |
 
 PyTorch exposes ROCm GPUs through its `cuda` API, so the logs say `cuda` even on an AMD card. The log line `GPU: <name> (ROCm/HIP <version>)` confirms that a ROCm build found your GPU.
 
@@ -101,7 +101,7 @@ This sets `HSA_OVERRIDE_GFX_VERSION=11.0.0`. It is a workaround: confirm your ar
 
 ## Memory
 
-An 8 GB GPU runs one model at a time, not several. The figures below are rough parameter-based estimates, not measured peak VRAM. Qwen3-ASR 0.6B has about 1.2 GB of BF16 weights (the published checkpoint is about 1.56 GB on disk), but activations, processor buffers and framework allocations increase peak use. It is a more plausible 8 GB candidate than Qwen3-ASR 1.7B, but actual RX 7700S peak VRAM and inference remain unvalidated. Models in [Future ASR candidates](../guide/future-engines.md) exceed the current 8 GB target. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision weight footprints (parameters times two bytes, so rough; not measured peak VRAM):
+An 8 GB GPU runs one model at a time, not several. The figures below are rough parameter-based estimates, not measured peak VRAM. Qwen3-ASR 0.6B has about 1.2 GB of BF16 weights (the published checkpoint is about 1.56 GB on disk), but activations, processor buffers and framework allocations increase peak use. Moonshine and SenseVoice are CPU-only and do not consume VRAM; their int8 ONNX model files are approximately 288 MB and 239 MB respectively, excluding small tokenizer/runtime overhead. It is a more plausible 8 GB candidate than Qwen3-ASR 1.7B, but actual RX 7700S peak VRAM and inference remain unvalidated. Models in [Future ASR candidates](../guide/future-engines.md) exceed the current 8 GB target. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision weight footprints (parameters times two bytes, so rough; not measured peak VRAM):
 
 | Model | Approximate GPU memory |
 |---|---|
