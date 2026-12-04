@@ -2,7 +2,7 @@
 
 `scripts/whisperCPPPipeline.sh` is the original standalone Bash application. It uses an installed [whisper.cpp](https://github.com/ggml-org/whisper.cpp) build to convert and transcribe media. It remains useful when you want a lightweight whisper.cpp-only workflow.
 
-**This script is separate from the Python `translate` application.** It is not one of the six registered Python engines, and `translate` does not invoke it. The Python pipeline has its own six wrappers and does not require whisper.cpp.
+**This script is separate from the Python `translate` application.** It is not one of the eleven registered Python engines, and `translate` does not invoke it. The Python pipeline has its own engine wrappers and does not require whisper.cpp.
 
 ## Requirements
 
