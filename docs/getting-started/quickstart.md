@@ -91,7 +91,7 @@ demo-one.final.srt           matching timed captions
 demo-one/
   audio/mic.wav              16 kHz mono microphone audio
   audio/nvda.wav             16 kHz mono screen-reader audio
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/ qwen/
                              per-engine JSON, TXT and SRT
   distil/                     present only when selected
   final/decisions.json        audit of disagreement decisions
