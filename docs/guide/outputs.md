@@ -68,6 +68,8 @@ The `final/` directory contains per-track fused JSON and merged TXT/SRT files. `
 
 The audit is intended to make human review targeted. Pay particular attention to `llm` and `fallback-plurality` decisions, and to any regions where the candidate strings are long or semantically important.
 
+If one track fails during fusion but the other succeeds, the successful track's JSON and merged output are preserved. `decisions.json` then includes a top-level `track_errors` object keyed by `mic` or `nvda`, with the exception type and message. The top-level final TXT/SRT contain only the successfully fused track and are therefore partial. The pipeline logs this explicitly and returns a nonzero status; do not treat a partial final as a complete two-track transcript. If neither track succeeds, the error record is still written to `final/decisions.json` when possible, but no final merged transcript is produced.
+
 ## Comparison outputs
 
 - `compare.md` is a readable report with word counts, WER/CER when a reference is available, pairwise disagreement, runtime factor and device metadata.
