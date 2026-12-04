@@ -19,7 +19,7 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | ROCm/CPU not model-tested | 30 s |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
