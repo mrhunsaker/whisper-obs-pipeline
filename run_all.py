@@ -40,6 +40,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
+import re
 import subprocess
 import sys
 import time
@@ -143,6 +145,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model-cache", type=Path, default=None,
                    help="Hugging Face cache root (sets HF_HOME; reusable across projects)")
     p.add_argument("--stop-on-error", action="store_true", help="stop at the first failing engine")
+    p.add_argument("--min-battery", type=int, default=None, metavar="PERCENT",
+                   help="do not start another ASR engine when battery is below this percentage (0-100; disabled by default)")
 
     g = p.add_argument_group("recording layout (OBS multitrack: 0 = mix, 1 = mic, 2 = screen reader)")
     g.add_argument("--mic-track", type=int, default=1)
@@ -246,10 +250,71 @@ def step_preprocess(a, files) -> list[str]:
     return res["failed"]
 
 
+def get_battery_percent() -> int:
+    """Return a conservative battery percentage, or raise if the OS cannot report it."""
+    system = platform.system()
+    if system == "Linux":
+        capacities = []
+        for battery in Path("/sys/class/power_supply").glob("BAT*"):
+            try:
+                capacities.append(int((battery / "capacity").read_text().strip()))
+            except (OSError, ValueError):
+                continue
+        if capacities:
+            return min(capacities)
+    elif system == "Windows":
+        import ctypes
+
+        class SYSTEM_POWER_STATUS(ctypes.Structure):
+            _fields_ = [
+                ("ACLineStatus", ctypes.c_byte),
+                ("BatteryFlag", ctypes.c_byte),
+                ("BatteryLifePercent", ctypes.c_byte),
+                ("SystemStatusFlag", ctypes.c_byte),
+                ("BatteryLifeTime", ctypes.c_ulong),
+                ("BatteryFullLifeTime", ctypes.c_ulong),
+            ]
+
+        status = SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            if status.BatteryLifePercent != 255:
+                return int(status.BatteryLifePercent)
+    elif system == "Darwin":
+        try:
+            result = subprocess.run(
+                ["pmset", "-g", "batt"], check=True, capture_output=True, text=True, timeout=5
+            )
+            match = re.search(r"(?m)^.*?([0-9]{1,3})%;", result.stdout)
+            if match:
+                return int(match.group(1))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    raise RuntimeError(f"battery percentage is unavailable on {system}")
+
+
+def battery_allows_next(threshold: int | None) -> bool:
+    """Check the battery immediately before launching the next engine subprocess."""
+    if threshold is None:
+        return True
+    try:
+        percent = get_battery_percent()
+    except RuntimeError as exc:
+        log(f"BATTERY GUARD | cannot verify battery level ({exc}); stopping before next engine")
+        return False
+    log(f"BATTERY GUARD | {percent}% remaining (minimum: {threshold}%)")
+    if percent < threshold:
+        log(f"BATTERY GUARD | below {threshold}%; not starting another engine")
+        return False
+    return True
+
+
 def step_transcribe(a, files, tags, health=None) -> list[str]:
     step_banner(2, "TRANSCRIBE", f"Run the selected speech-recognition engines one at a time and save each engine's transcript separately. Engines: {', '.join(tags)}.")
     failed = []
     for index, tag in enumerate(tags, 1):
+        if not battery_allows_next(a.min_battery):
+            failed.append("battery_guard")
+            break
         defn = engine_registry.ENGINES[tag]
         width = 88
         use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
@@ -392,6 +457,9 @@ def main(argv=None) -> int:
     if unknown:
         log(f"unknown engine(s): {', '.join(unknown)}")
         return 2
+    if a.min_battery is not None and not 0 <= a.min_battery <= 100:
+        log("--min-battery must be between 0 and 100")
+        return 2
     if a.mic_track == a.nvda_track:
         log("--mic-track and --nvda-track must differ")
         return 2
@@ -411,11 +479,16 @@ def main(argv=None) -> int:
     engine_health = {}
     if "preprocess" in steps:
         failures += [f"preprocess:{n}" for n in step_preprocess(a, files)]
+    battery_stopped = False
     if "transcribe" in steps:
-        failures += [f"engine:{t}" for t in step_transcribe(a, files, tags, engine_health)]
-    if "compare" in steps and step_compare(a, tags) != 0:
+        transcribe_failures = step_transcribe(a, files, tags, engine_health)
+        battery_stopped = "battery_guard" in transcribe_failures
+        failures += [("battery_guard" if t == "battery_guard" else f"engine:{t}")
+                     for t in transcribe_failures]
+    # Do not start downstream work after the battery guard stops the engine sequence.
+    if not battery_stopped and "compare" in steps and step_compare(a, tags) != 0:
         failures.append("compare")
-    if "fuse" in steps and step_fuse(a, tags) != 0:
+    if not battery_stopped and "fuse" in steps and step_fuse(a, tags) != 0:
         failures.append("fuse")
 
     summary(files, tags, engine_health)
