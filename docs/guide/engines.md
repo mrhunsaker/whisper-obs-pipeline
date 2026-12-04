@@ -83,38 +83,6 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Language:** English only. The wrapper forces English when `--language auto` is requested and rejects explicit non-English languages.
 - **Why optional:** Distil-Whisper is derived from the same Whisper large-v3 teacher and shares its architecture. It is useful for speed/accuracy comparison, but should not automatically receive an additional equal vote alongside the independent model families. Run it with `--engines distil`, or include it with `--engines all`.
 
-## Fun-ASR-Nano — `funasr`
-
-- **Checkpoint:** `FunAudioLLM/Fun-ASR-Nano-2512-hf`, an approximately 0.8B-parameter checkpoint supporting English, Chinese and Japanese. The 31-language MLT model is a separate checkpoint.
-- **Code:** `scripts/funasr_pipeline.py`.
-- **Runtime:** Native Transformers `AutoProcessor` and `AutoModelForSpeechSeq2Seq`; no FunASR toolkit or remote Python code is used.
-- **Transformers:** Requires 5.17.0 or later. The wrapper pins the official HF model revision used in the upstream quickstart.
-- **Vocabulary:** The native Transformers processor accepts both a free-form `prompt` and a `keywords` list. The shared `.dictionary` terms are passed as contextual prompt text and parsed into the native keyword list.
-- **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
-- **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
-
-## Moonshine Base — `moonshine` (optional, CPU-only)
-
-- **Checkpoint:** [`csukuangfj/sherpa-onnx-moonshine-base-en-int8`](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8), the quantized English Moonshine Base model.
-- **Code:** `scripts/moonshine_pipeline.py`.
-- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_moonshine()`.
-- **Device:** CPU only by design. It does not load PyTorch or use the AMD GPU. This follows Moonshine's documented on-device/edge runtime approach.
-- **Input and output:** The common pipeline provides 16 kHz mono chunks; sherpa-onnx accepts the waveform and returns text for the chunk.
-- **Options:** Only `--threads` is applied. The checkpoint is English-only and has no vocabulary-prompt interface.
-- **Offline:** The downloader fetches only `preprocess.onnx`, the int8 encoder/decoders and `tokens.txt`; the adapter uses local cache-only loading when `--offline` is set.
-- **Selection:** Optional (`--engines moonshine`) to keep CPU inference out of the default workload and default fusion vote count.
-
-## SenseVoice Small — `sensevoice` (optional, CPU-only)
-
-- **Checkpoint:** [`csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17), the int8 ONNX export of SenseVoice Small.
-- **Code:** `scripts/sensevoice_pipeline.py`.
-- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_sense_voice()` with inverse text normalization enabled.
-- **Languages:** English, Mandarin Chinese, Cantonese, Japanese and Korean. Use `--language auto` for automatic selection or `--language en|zh|yue|ja|ko` to specify one.
-- **Device:** CPU only by design. It is not a PyTorch model and does not use the AMD GPU.
-- **Options:** Supports `--language` and `--threads`; it does not accept the shared vocabulary dictionary or prompt.
-- **Offline:** The downloader fetches only the 239 MB `model.int8.onnx` and `tokens.txt`, not the roughly 938 MB full-precision ONNX model. The adapter uses local cache-only loading when `--offline` is set.
-- **Selection:** Optional (`--engines sensevoice`); its compact CPU runtime is useful as an independent multilingual candidate, but its supported language set is narrower than Whisper's.
-
 ## Qwen3-ASR 0.6B — `qwen06` (optional)
 
 - **Checkpoint:** [`Qwen/Qwen3-ASR-0.6B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf), Apache-2.0; supports 30 languages.
