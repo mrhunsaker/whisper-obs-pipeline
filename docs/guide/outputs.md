@@ -34,7 +34,7 @@ demo/
   compare.json                   machine-readable comparison report
 ```
 
-Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command runs six registered engines. The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
+Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command registers ten ASR engines: eight default engines and two optional engines (`distil` and `qwen06`). The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
 
 ## Final deliverables
 
