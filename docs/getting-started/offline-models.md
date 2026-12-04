@@ -42,7 +42,7 @@ uv run --extra rocm translate --download-models --engines all --judge qwen
 To fetch only a subset:
 
 ```bash
-uv run --extra rocm translate --download-models --engines whisper,granite,parakeet --judge granite
+uv run --extra rocm translate --download-models --engines whisper,granite,parakeet,qwen --judge granite
 ```
 
 If you will fuse by voting only, omit the judge:
