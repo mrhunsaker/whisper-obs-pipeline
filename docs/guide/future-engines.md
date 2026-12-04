@@ -1,9 +1,26 @@
 # Future ASR candidates
 
-This page tracks Voxtral Mini 3B 2507 as a possible future local Transformers engine. Qwen3-ASR is no longer a future candidate: it has been restored as a default engine using the native Transformers implementation.
+This page tracks models that are interesting but exceed the current 8 GB GPU-memory target, or require a separate runtime validation. Qwen3-ASR 0.6B is now implemented as an optional compact engine; the larger models below remain research candidates.
 
 > [!NOTE]
-> Voxtral is not part of the supported engine registry and has not been validated on this machine.
+> Neither VibeVoice nor Voxtral is part of the supported engine registry. Their memory estimates are model-card or published runtime figures, not measurements on this AMD ROCm system.
+
+## Memory tiers
+
+| Model | Published GPU-memory figure | Fit on an 8 GB GPU? | Planning note |
+|---|---:|---|---|
+| [Microsoft VibeVoice-ASR-HF](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | 16.7 GB BF16 checkpoint weights alone; inference overhead is additional | No | Plan for at least 24 GB VRAM for comfortable full-precision inference; a 16 GB card is not enough for the unquantized checkpoint |
+| [Mistral Voxtral Mini 3B 2507](https://huggingface.co/mistralai/Voxtral-Mini-3B-2507) | Approximately 9.5 GB GPU RAM in FP16/BF16 per model card | No | A 16 GB card is a more realistic starting point, subject to runtime overhead and ROCm compatibility |
+
+These are not directly equivalent measures: VibeVoice's figure is the repository's BF16 weight-file total, while Voxtral's figure is the model card's stated GPU RAM requirement. Leave additional headroom for activations, audio length, framework allocations and the desktop compositor. A nominal 16 GB GPU should not be treated as guaranteed capacity for VibeVoice-ASR-HF in BF16.
+
+## Qwen3-ASR 0.6B — optional implementation
+
+- **Checkpoint:** [`Qwen/Qwen3-ASR-0.6B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf).
+- **Adapter:** `scripts/qwen06_pipeline.py`, reusing the Qwen3-ASR native Transformers adapter.
+- **Weights:** 1.56 GB published checkpoint; BF16 weights are approximately 1.2 GB before runtime overhead.
+- **Hardware:** Uses the same ROCm/HIP + BF16 + SDPA implementation as the 1.7B checkpoint. Actual RX 7700S inference and peak VRAM remain unverified.
+- **Selection:** Optional (`--engines qwen06`) to avoid double-counting a closely related Qwen architecture in default fusion.
 
 ## Qwen3-ASR 1.7B — active implementation
 
@@ -17,6 +34,15 @@ This page tracks Voxtral Mini 3B 2507 as a possible future local Transformers en
 - **Hardware path:** PyTorch's ROCm/HIP device API, bfloat16 GPU weights and SDPA attention are selected without FlashAttention or `torch.compile`. Actual inference on the RX 7700S still requires a local run.\n- **Offline:** `translate --download-models` prefetches the full Hugging Face snapshot; `--offline` enforces `local_files_only=True` for the Qwen processor and model.
 
 The Qwen fusion judge remains a separate role: `--judge qwen` selects `Qwen/Qwen3-1.7B`, not the Qwen3-ASR checkpoint.
+
+## Microsoft VibeVoice-ASR-HF — candidate for a future higher-memory engine
+
+- **Checkpoint:** [`microsoft/VibeVoice-ASR-HF`](https://huggingface.co/microsoft/VibeVoice-ASR-HF).
+- **Weights:** The Hugging Face repository lists 16.7 GB of BF16 model weights. That excludes additional memory for activations, audio representations, generation state and framework allocations.
+- **Hardware planning:** Do not target this BF16 checkpoint at an 8 GB or 16 GB GPU. A 24 GB-or-larger card is a safer target for a first full-precision experiment; quantized/community variants may have different requirements and need separate validation.
+- **Runtime:** Microsoft documents a dedicated VibeVoice ASR inference path. The exact upstream requirements and recommended serving stack should be rechecked when implementation begins.
+- **ROCm status:** No AMD ROCm compatibility is assumed. Confirm model kernels, attention backend, precision and peak VRAM before adding an adapter.
+- **Current status:** Research candidate only; no adapter, dependency, registry entry or real inference test is present.
 
 ## Voxtral Mini 3B 2507 — candidate for a future local engine
 
@@ -54,4 +80,4 @@ A candidate should only be promoted into the active engine registry if it:
 - passes smoke tests and repeatable real-audio tests; and
 - adds useful accuracy or architectural diversity rather than merely duplicating another engine's errors.
 
-Until those checks are complete, Voxtral remains a research candidate; Qwen3-ASR is already part of the supported default engine set. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
+Until those checks are complete, VibeVoice and Voxtral remain research candidates. Qwen3-ASR 1.7B is a default engine, and Qwen3-ASR 0.6B is an optional engine. See [Speech engines and models](engines.md) for the current implementation inventory. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
