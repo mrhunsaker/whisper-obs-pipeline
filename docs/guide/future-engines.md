@@ -53,7 +53,7 @@ The Qwen fusion judge remains a separate role: `--judge qwen` selects `Qwen/Qwen
 - **Capabilities:** Speech transcription and broader audio understanding, automatic language detection, and long-form transcription (the model documentation describes up to 30 minutes). The model card lists eight supported languages.
 - **Memory:** The model card estimates approximately 9.5 GB of GPU memory for FP16/BF16 inference. Actual use depends on runtime, audio length, and generation settings.
 - **Additional dependency:** The Transformers path requires `mistral-common[audio]` (documented minimum 1.8.1). The model card's current setup instructions should be checked when implementation begins.
-- **Context / vocabulary:** The model card notes that system prompts are not currently supported. Do not assume the project's `.dictionary` or `--prompt` vocabulary hints can be passed through as they are for Whisper, Granite, or Fun-ASR.
+- **Context / vocabulary:** The model card notes that system prompts are not currently supported. Do not assume the project's `.dictionary` or `--prompt` vocabulary hints can be passed through as they are for Whisper, Granite, or SenseVoice.
 - **Current status:** Research candidate only. No adapter, dependency, registry entry, CLI option, or real inference test has been added.
 
 The project already uses a Transformers 5.x runtime, which is in the documented compatibility range for Voxtral. That makes a local adapter plausible, but it does not establish that all processor, audio, PyTorch, or ROCm paths will work in this project's environment.
@@ -80,5 +80,7 @@ A candidate should only be promoted into the active engine registry if it:
 - produces output compatible with comparison and fusion;
 - passes smoke tests and repeatable real-audio tests; and
 - adds useful accuracy or architectural diversity rather than merely duplicating another engine's errors.
+
+Fun-ASR-Nano was removed after repetitive output in the target workload. The 800M Fun-ASR-MLT-Nano sibling is the same parameter size, not a larger replacement; the upstream 7.7B Fun-ASR variant is too large for the current 8 GB GPU target and is not integrated.
 
 Until those checks are complete, VibeVoice and Voxtral remain research candidates. Qwen3-ASR 1.7B is a default engine, and Qwen3-ASR 0.6B is an optional engine. See [Speech engines and models](engines.md) for the current implementation inventory. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
