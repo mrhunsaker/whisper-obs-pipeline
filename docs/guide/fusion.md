@@ -14,7 +14,7 @@ It writes:
 - `<name>/final/<name>.mic.json` and `<name>.nvda.json`;
 - `<name>/final/decisions.json`, which records each disagreement region and the decision method.
 
-Only engines named by `--engines` participate. Missing engine output is ignored; a track with only one available candidate is copied unchanged.
+Only engines named by `--engines` participate. Missing engine output is ignored; a track with only one available candidate is copied unchanged. Microphone and screen-reader fusion are isolated: an exception while processing one track does not discard a successful result from the other track.
 
 ## Algorithm
 
@@ -113,6 +113,12 @@ Re-fuse without running the ASR engines:
 uv run translate DIR --steps fuse --judge qwen --force
 uv run translate DIR --steps fuse --no-llm --force
 ```
+
+## Track failure handling
+
+Each track is fused in its own error boundary. If one fails, the other track continues. Any successfully fused track is written to the final output, and `final/decisions.json` contains a top-level `track_errors` map for failed tracks. The merged TXT/SRT are explicitly partial in this case, and the pipeline returns a nonzero exit status so automation can detect the failure. If neither track succeeds, no merged final is emitted; the error details are still recorded when possible.
+
+A defensive boundary check also protects surface-form selection: if an alignment maps a pivot word to an index outside the donor transcript, fusion uses the pivot's original word surface rather than indexing beyond the donor word list.
 
 ## Limitations
 
