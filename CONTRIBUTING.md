@@ -4,13 +4,13 @@ Thanks for your interest in improving whisper-obs-pipeline. Bug reports, fixes, 
 
 ## Scope
 
-This project is a thin, dependable Bash wrapper around [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ffmpeg for batch transcription and for splitting OBS microphone and desktop-audio tracks into a labeled transcript. Good fits:
+This repository contains two local transcription workflows: the original Bash wrapper around [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and the Python `translate` pipeline, which runs multiple ASR engines on isolated OBS microphone and screen-reader streams, compares their transcripts, and fuses the results. Good fits:
 
 - Reliability, error messages and edge cases in the script
 - Support for more recording layouts or input formats
 - Documentation and examples
 
-Probably out of scope: a GUI, cloud transcription, reimplementing whisper.cpp features, or anything that needs a dependency beyond bash, ffmpeg and the Python standard library. If you are unsure, open an issue and ask before writing code.
+Probably out of scope: a GUI, cloud transcription, or reimplementing whisper.cpp features. Python ASR additions must preserve the shared Transformers/PyTorch environment, optional ROCm support, and the engine adapter/output contracts. If you are unsure, open an issue and ask before writing code.
 
 Bugs in whisper.cpp or ffmpeg themselves belong in those projects' trackers.
 
@@ -34,7 +34,7 @@ Open an issue describing the problem you are trying to solve before the solution
 
 ## Development setup
 
-You need `bash` 4.4 or newer, `ffmpeg`, `python3` (standard library only), and [ShellCheck](https://www.shellcheck.net/).
+For the Bash workflow, you need `bash` 4.4 or newer, `ffmpeg`, and [ShellCheck](https://www.shellcheck.net/). For the Python pipeline, use Python 3.12+, `uv`, and the dependencies in `pyproject.toml`; AMD GPU development requires Linux and the `rocm` extra.
 
 ```bash
 git clone https://github.com/<your-username>/whisper-obs-pipeline.git
@@ -51,7 +51,7 @@ shellcheck scripts/whisperCPPPipeline.sh tests/smoke-test.sh
 bash tests/smoke-test.sh                                 # end-to-end, about 3 seconds
 ```
 
-CI runs the same three checks on every push and pull request. If you change behavior, add or adjust a case in `tests/smoke-test.sh`. If you can, also try the change once against a real whisper.cpp build and say so in the pull request.
+CI runs the shell checks and Python smoke test on pushes and pull requests. If you change Bash behavior, add or adjust a case in `tests/smoke-test.sh`; if you change Python orchestration or an engine adapter, update `tests/smoke-test-python.py`. If you can, also try the change once against a real whisper.cpp build and say so in the pull request.
 
 ## Python pipeline
 
