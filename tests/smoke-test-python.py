@@ -583,6 +583,9 @@ with tempfile.TemporaryDirectory() as td:
     dl_args = download_models.parse_args(["--engines", "all", "--judge", "qwen"])
     check(dl_args.engines == "all" and download_models.JUDGES["qwen"] == "Qwen/Qwen3-1.7B",
           "model downloader resolves the Qwen fusion-judge alias")
+    check(download_models.engine_model_id("qwen", engines.ENGINES["qwen"])
+          == "Qwen/Qwen3-ASR-1.7B-hf",
+          "model downloader prefetches the native Qwen3-ASR checkpoint for offline use")
     fusion_cache = fuse.build_parser().parse_args(
         [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
     check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
