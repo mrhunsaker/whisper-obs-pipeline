@@ -1,8 +1,8 @@
 # Speech engines and models
 
-The `translate` application registers **eight Python ASR engines**: seven core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **nine Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper is optional because it is a sibling of the existing Whisper checkpoint, not an independent architecture; including it by default would give one model family extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment targets `transformers>=5.17.0`. The legacy Qwen ASR wrapper is deliberately not registered or installed: its `qwen-asr` package pins Transformers to exactly 4.57.6. The file `scripts/qwen_pipeline.py` is retained as an abandoned reference integration. Qwen remains available as an optional fusion judge (`--judge qwen`), a separate causal-language-model role rather than an ASR engine. See [Future ASR candidates](future-engines.md) for the Qwen history and Voxtral as a possible future local Transformers engine.
+The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for Voxtral.
 
 The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
@@ -19,6 +19,7 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | ROCm/CPU not model-tested | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
@@ -56,7 +57,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 | Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
 | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
-| Legacy Qwen3-ASR wrapper | Exactly 4.57.6 | `qwen-asr==0.0.6` pins this exact version; it is not installed or registered by this project |
+| Qwen3-ASR 1.7B HF | 5.13.0 | Native Transformers model and processor; the project minimum is 5.17.0 |
 
 
 ## Whisper — `whisper`
@@ -90,7 +91,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
 
-## NVIDIA Nemotron 3.5 ASR — `nemotron`
+## Qwen3-ASR 1.7B — `qwen`\n\n- **Checkpoint:** [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), Apache-2.0; supports language identification and transcription for 30 languages and 22 Chinese dialects.\n- **Code:** `scripts/qwen_pipeline.py`.\n- **Transformers:** Native support from 5.13.0; this project already requires 5.17.0 or later.\n- **Runtime:** Native `AutoProcessor` and `AutoModelForMultimodalLM`; uses `apply_transcription_request()` and the processor's parsed transcription output. No `qwen-asr` package or remote code is used.\n- **Vocabulary:** `--prompt` / `.dictionary` is passed as free-form context using the model's documented prompt input.\n- **Language:** Supports automatic language identification or an explicit language via `--language`.\n- **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.\n- **Loading:** bfloat16 on GPU and float32 on CPU. ROCm execution on the project's AMD hardware remains to be validated.\n\n## NVIDIA Nemotron 3.5 ASR — `nemotron`
 
 - **Checkpoint:** `nvidia/nemotron-3.5-asr-streaming-0.6b`, a multilingual 600M-parameter RNNT model supporting 40 language locales.
 - **Code:** `scripts/nemotron_pipeline.py`.
@@ -158,16 +159,16 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Granite | Parakeet | Kyutai |
+| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Qwen | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Locale / auto | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | No | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | No | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | No | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No |
+| `--language` | Code / auto | English-only | ISO code | Locale / auto | Language hint / auto | Prompt instruction | English-only | English-only |
+| `--temperature` | Yes | Yes | Yes | No | Yes | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | Yes | No | Yes | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | No | Free-form context | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No | No |
 
 
 ## Run an engine directly
