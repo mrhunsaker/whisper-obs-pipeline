@@ -68,7 +68,6 @@ The fusion judge can only select one of the candidate strings produced by the AS
 |---|---|---|---|
 | `whisper` | `openai/whisper-large-v3` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
 | `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
-| `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
 | `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | PyTorch ROCm/HIP + BF16 + SDPA; target GPU run not yet validated |
 | `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Transformers 5.13+ (native) | Same ROCm/HIP + BF16 + SDPA path; target GPU run not yet validated |
@@ -82,14 +81,14 @@ The fusion judge can only select one of the candidate strings produced by the AS
 
 ## Model downloads, cache and offline runs
 
-On your AMD-only Linux system, first install with `uv sync --extra rocm`. Keep `--extra rocm` on each `uv run` below so uv does not replace the ROCm wheels. Run these commands once while online:
+On your AMD-only Linux system, first install with `uv sync --extra rocm`. Keep `--extra rocm` on each `uv run` below so uv does not replace the ROCm wheels. The optional Moonshine and SenseVoice engines use sherpa-onnx CPU inference and do not use the ROCm GPU. Run these commands once while online:
 
 ```bash
 uv run --extra rocm translate --download-models
 uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
-The first command prefetches the seven default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice, and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. To prefetch only compact Qwen ASR without a fusion judge, use `uv run --extra rocm translate --download-models --engines qwen06 --no-judge`. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
+The first command prefetches the seven default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice, and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. To prefetch only compact Qwen ASR without a fusion judge, use `uv run --extra rocm translate --download-models --engines qwen06 --no-judge`. To prefetch only the two CPU-oriented models, use `uv run --extra rocm translate --download-models --engines moonshine,sensevoice --no-judge`. Their downloader fetches only the required int8 ONNX model files and tokens. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
 
 ```bash
 uv run --extra rocm translate --download-models --model-cache /data/wop-models
