@@ -52,7 +52,7 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 |---|---|
 | An engine fails but others continue | By design. The summary lists failures; re-run only that engine with `--engines NAME` |
 | An engine reports an import or attribute error on first run | Most likely a mismatch with the pinned library versions. Run it alone (`uv run scripts/<engine>_pipeline.py DIR`) to see the full traceback, and open an issue with it |
-| `Out of memory` and slow CPU runs | Use a smaller model (`--model-id`), or run fewer engines at once (the pipeline already runs one at a time) |
+| `Out of memory` and slow CPU runs | Use a smaller model (`--model-id`), or use optional `--engines qwen06` instead of the 1.7B Qwen checkpoint. The pipeline already loads engines sequentially. See [GPU memory planning](../hardware/rocm.md#memory). |
 | Nothing happens on a re-run | Everything is up to date. Use `--force` |
 | Interrupted run left partial files | Harmless. Files are written to `.part` first and renamed; the `merged.txt` marker is written last, so an interrupted engine is redone |
 | Timestamps feel coarse | Engines other than Whisper return one timestamp per chunk. Lower `--target-s` (for example 8) |
@@ -62,6 +62,7 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 | Message or symptom | Cause and fix |
 |---|---|
 | `no engine output found, skipping this track` | None of the selected engines produced files for that track. Check `--engines` and the engine folders |
+| Fusion reports a failed mic/NVDA track but still writes final TXT/SRT | This is an intentional partial result: the companion track fused successfully and was preserved. Inspect `final/decisions.json` → `track_errors`; fix the underlying engine JSON/alignment issue and rerun `--steps fuse --force`. The command returns nonzero so automation can detect the partial result. |
 | `only one engine had output for this track: copied unchanged` (in `decisions.json`) | Fusion needs at least two engines; three or more is much better |
 | Final transcript equals one engine's text | Only one engine had output, or all agree |
 | Many `llm` and `fallback-plurality` decisions | The engines disagree a lot, or there are only two or three of them. Add engines, or review those regions in `decisions.json` |
