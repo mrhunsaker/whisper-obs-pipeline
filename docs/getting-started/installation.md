@@ -1,6 +1,6 @@
 # Installation
 
-This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the eight default Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
+This guide installs the Python `translate` application. The original whisper.cpp shell script is a separate optional program; it does not need to be installed to use the seven default Python ASR engines. See [The whisper.cpp shell script](../guide/shell-script.md) if that is the workflow you want.
 
 ## Requirements
 
@@ -87,7 +87,7 @@ The `cpu` and `rocm` extras are mutually exclusive. Do not combine them. The pro
 
 **Important for ROCm users:** uv syncs the project environment for each `uv run`. Pass `--extra rocm` to every `uv run` command, not just the initial `uv sync`; otherwise uv removes the ROCm wheels and restores the default PyPI PyTorch packages. Alternatively, use `uv run --no-sync` after a successful ROCm sync.
 
-The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen3-ASR 1.7B and 0.6B use the same native Transformers adapter (supported upstream from 5.13.0); no `qwen-asr` wrapper dependency is installed. The 0.6B checkpoint is optional (`--engines qwen06`) and uses the same ROCm/HIP, BF16 and SDPA path.
+The shared Transformers engines require Transformers 5.17.0 or later, alongside Accelerate, librosa and the ONNX ASR runtime. Their minimums are lower-bounded rather than exactly pinned so newer compatible releases can resolve. NumPy is allowed across the supported 1.x and 2.x series (`>=1.26,<3`). Qwen3-ASR 1.7B and 0.6B use the same native Transformers adapter (supported upstream from 5.13.0); no `qwen-asr` wrapper dependency is installed. The 0.6B checkpoint is optional (`--engines qwen06`) and uses the same ROCm/HIP, BF16 and SDPA path. Optional `moonshine` and `sensevoice` engines use sherpa-onnx CPU inference with int8 ONNX checkpoints; they do not use ROCm.
 
 Keep `pytorch-triton-rocm` on the ROCm index; do not replace it with the generic PyPI `triton` package.
 
@@ -141,13 +141,16 @@ For a planned offline deployment, complete dependency installation and install F
 uv run translate --download-models
 ```
 
-That fetches the eight default ASR models and the default Granite fusion judge. To include optional Distil-Whisper and Qwen3-ASR 0.6B, and use Qwen3-1.7B as the separate fusion judge:
+That fetches the seven default ASR models and the default Granite fusion judge. To include all four optional models (Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice), and use Qwen3-1.7B as the separate fusion judge:
 
 ```bash
 uv run translate --download-models --engines all --judge qwen
 
 # Compact Qwen ASR only, without downloading a fusion judge
 uv run translate --download-models --engines qwen06 --no-judge
+
+# CPU-only mobile/edge models only, no fusion judge
+uv run translate --download-models --engines moonshine,sensevoice --no-judge
 ```
 
 To put the cache on a secondary drive, use `--model-cache PATH` on the download command and every later inference command. For example:
