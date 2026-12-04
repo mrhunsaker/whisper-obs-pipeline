@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Outputs are stored under `<recording>/<engine>/`, with extracted audio under `<recording>/audio/`; final TXT/SRT deliverables sit beside the source recording.
 - The original whisper.cpp Bash pipeline remains a separate standalone application and is not part of the Python `translate` registry.
 
+### Fixed
+
+- Added a bounds check for donor transcript surface mapping during fusion; when an alignment maps beyond the donor word list, the pivot surface is used instead of raising an index error.
+
 ### Removed
 
 - Removed the Mandarin-only SeACo-Paraformer engine and its optional FunASR toolkit dependency; this project is focused on English transcription.
