@@ -12,7 +12,7 @@ flowchart TD
   D --> E[Launch selected ASR engine subprocess]
   E --> F{Engine runtime}
   F -->|PyTorch models| G[ROCm GPU or CPU fallback]
-  F -->|Moonshine / SenseVoice| H[sherpa-onnx on CPU]
+  F -->|ONNX models| H[CPU: Parakeet, Moonshine, SenseVoice]
   G --> I[Write per-engine JSON and TXT/SRT]
   H --> I
   I --> J{More selected engines?}
@@ -76,7 +76,7 @@ PyTorch wrappers check whether PyTorch sees a GPU. ROCm builds expose AMD device
 
 For recognized GPU/runtime failures (including out-of-memory, HIP runtime, invalid device function and device-lost errors), the shared `Engine` can retry. An out-of-memory failure gets one cache-clear and retry on GPU; if it fails again, or another recognized device failure occurs, the model is released, loaded on CPU and the chunk is retried. CPU fallback remains active for the rest of that engine process. Non-device input/configuration errors are not silently converted into CPU retries.
 
-Use `--no-cpu-fallback` to make recognized GPU failures fatal. Parakeet is always CPU via ONNX Runtime. See [AMD GPU and ROCm](../hardware/rocm.md).
+Use `--no-cpu-fallback` to make recognized GPU failures fatal. Parakeet, Moonshine and SenseVoice use CPU ONNX runtimes. See [AMD GPU and ROCm](../hardware/rocm.md).
 
 ### Shared options
 
