@@ -14,8 +14,9 @@ scripts/
     textnorm.py                word normalisation shared by compare and fuse
     preprocess.py              audio splitting and MP4 remux (port of the shell script's steps)
     whispercpp_runner.py       retained helper; not in the current translate engine registry
-    qwen_pipeline.py, granite_pipeline.py, whisper_pipeline.py,
-    distil_pipeline.py, parakeet_pipeline.py, kyutai_pipeline.py
+    qwen_pipeline.py, qwen06_pipeline.py, granite_pipeline.py,
+    whisper_pipeline.py, distil_pipeline.py, parakeet_pipeline.py,
+    kyutai_pipeline.py
                                                 one script per engine family
     compare_models.py          engine comparison
     fuse_transcripts.py        agreement voting and the LLM tie-breaker
@@ -32,7 +33,7 @@ docs/, mkdocs.yml, tools/      this documentation site and its generators
 - **Engine scripts stay thin.** They declare how to load a model and how to transcribe one chunk (a `ModelSpec`). Chunking, device handling, outputs, skipping and the command line live in `common.py` so all engines behave the same.
 - **Heavy imports are lazy.** `torch`, `transformers`, `qwen_asr` and `onnx_asr` are imported inside functions, never at module level. That keeps `--help`, the tests and the documentation build working without a GPU or any models.
 - **One command line.** Every engine accepts the same shared decoding options and either applies them in its own terms or reports that it cannot. Add new engines to the generated support matrix by filling in `supports`.
-- **Never lose work.** Write outputs to a `.part` file and rename. Write the `merged.txt` marker last. A failure in one recording or one engine must not stop the rest, but must make the exit status non-zero.
+- **Never lose work.** Write outputs to a `.part` file and rename. Write the `merged.txt` marker last. A failure in one recording or one engine must not stop the rest, but must make the exit status non-zero. Fusion must isolate mic/NVDA track errors, preserve any successful companion track as a partial final, and record `track_errors` in `final/decisions.json`.
 - **Be loud about silent failures.** A wrong torch build, a GPU-to-CPU fallback and an ignored option all print a message.
 - **Shared files, not shared state.** Engines communicate only through files in `<name>/<engine>/`, so any step can be run, replaced or inspected on its own.
 
@@ -59,7 +60,7 @@ The Python test builds a synthetic OBS-style recording with ffmpeg (three audio 
 - the merged output is byte-identical to the shell script's own merge code,
 - skipping, `--force`, and re-splitting when the track mapping changes,
 - GPU failure falls back to the CPU, and `--no-cpu-fallback` reports it,
-- fusion: majorities, language-model tie-breaks, low-confidence fallback, single-engine tracks, `--no-llm`,
+- fusion: majorities, language-model tie-breaks, low-confidence fallback, single-engine tracks, out-of-range donor alignment fallback, partial-track preservation, `--no-llm`,
 - comparison with and without a reference,
 - every engine script accepts every shared option, and each maps it to its own native term,
 - the `translate` defaults (eight core engines; optional Distil-Whisper and Qwen3-ASR 0.6B excluded unless selected, Granite judge, English) and option passthrough,
