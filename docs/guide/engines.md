@@ -2,7 +2,7 @@
 
 The `translate` application registers **eleven Python ASR engines**: seven default engines and four optional engines. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints. Moonshine and SenseVoice are optional CPU-only ONNX models intended for efficient on-device/mobile use. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment targets `transformers>=5.17.0` for the Transformers-based engines. Moonshine and SenseVoice use the separate `sherpa-onnx` runtime and do not require Transformers at inference. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for higher-memory VibeVoice and Voxtral options.
+The shared environment targets `transformers>=5.17.0` for the Transformers-based engines. Moonshine and SenseVoice use the separate `sherpa-onnx` runtime and do not require Transformers at inference. The current adapters run on the desktop CPU; the upstream runtime also supports mobile platforms, but this repository does not provide an Android/iOS app. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for higher-memory VibeVoice and Voxtral options.
 
 The application defaults to English. Whisper supports automatic language detection; Nemotron and SenseVoice accept explicit language conditioning. The configured Parakeet v2, Kyutai and Moonshine checkpoints are English-only.
 
@@ -202,14 +202,14 @@ The common CLI provides a consistent interface, but each wrapper applies only op
 
 | Shared option | Whisper | Distil | Nemotron | Qwen / Qwen 0.6B | SenseVoice | Moonshine | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
-| `--language` | Code / auto | English-only | ISO code | Locale / auto | Language hint / auto | Prompt instruction | English-only | English-only |
-| `--temperature` | Yes | Yes | Yes | No | Yes | Yes | No | Yes |
-| `--beam-size` | Yes | Yes | Yes | No | Yes | Yes | No | No |
-| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | Prompt + keywords | No | Free-form context | Keyword list | No | No |
-| `--max-new-tokens` | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes |
-| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX intra-op threads | PyTorch threads |
-| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | PyTorch seed |
-| Whisper thresholds | Yes | Yes | No | No | No | No | No | No |
+| `--language` | Code / auto | English-only | ISO locale | Language hint / auto | auto, en, zh, yue, ja, ko | English-only | Prompt instruction | English-only | English-only |
+| `--temperature` | Yes | Yes | No | Yes | No | No | Yes | No | Yes |
+| `--beam-size` | Yes | Yes | No | Yes | No | No | Yes | No | No |
+| `--prompt` / dictionary | Initial prompt IDs | Initial prompt IDs | No | Free-form context | No | No | Keyword list | No | No |
+| `--max-new-tokens` | Yes | Yes | Yes | Yes | No | No | Yes | No | Yes |
+| `--threads` | PyTorch threads | PyTorch threads | PyTorch threads | PyTorch threads | ONNX threads | ONNX threads | PyTorch threads | ONNX threads | PyTorch threads |
+| `--seed` | PyTorch seed | PyTorch seed | PyTorch seed | PyTorch seed | No | No | PyTorch seed | No | PyTorch seed |
+| Whisper thresholds | Yes | Yes | No | No | No | No | No | No | No |
 
 
 ## Run an engine directly
@@ -219,10 +219,11 @@ Each wrapper accepts a recording or a non-recursive folder:
 ```bash
 uv run scripts/whisper_pipeline.py RECORDING_OR_DIR
 uv run scripts/distil_pipeline.py RECORDING_OR_DIR
-uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
 uv run scripts/qwen_pipeline.py RECORDING_OR_DIR
 uv run scripts/qwen06_pipeline.py RECORDING_OR_DIR
+uv run scripts/moonshine_pipeline.py RECORDING_OR_DIR
+uv run scripts/sensevoice_pipeline.py RECORDING_OR_DIR
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
