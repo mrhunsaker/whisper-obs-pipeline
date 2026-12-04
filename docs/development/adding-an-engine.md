@@ -4,7 +4,7 @@ A Python engine wrapper defines how to load one checkpoint and transcribe one au
 
 ## 1. Check dependency compatibility
 
-The current environment requires Transformers >=5.17.0 and uses a ROCm-enabled PyTorch stack. A new model must load within those constraints or use an independent runtime that does not replace the shared PyTorch packages. Parakeet is an example: it runs through ONNX Runtime to remain independent of the Transformers/PyTorch runtime.
+The current environment requires Transformers >=5.17.0 and uses a ROCm-enabled PyTorch stack. A new model must load within those constraints or use an independent runtime that does not replace the shared PyTorch packages. Parakeet, Moonshine and SenseVoice are examples: they use ONNX runtimes to remain independent of the Transformers/PyTorch runtime. Moonshine and SenseVoice use sherpa-onnx and are deliberately CPU-only.
 
 Before implementation, record the checkpoint's model ID, license, supported languages, expected sample rate, maximum input duration, precision requirements, timestamp behavior and native decoding controls. Verify the model card and test a short representative audio sample.
 
