@@ -23,6 +23,8 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Qwen3-ASR compact checkpoint, 30 languages | Transformers 5.13+ native | Same PyTorch ROCm/HIP + BF16 + SDPA adapter; target unvalidated | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
+The `qwen06` wrapper uses the same Qwen implementation and shared option support as `qwen`; its only model-specific differences are the checkpoint ID and output tag. The compact model is optional so the Qwen family does not receive an extra default vote.
+
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
 
 ## Published Open ASR results
