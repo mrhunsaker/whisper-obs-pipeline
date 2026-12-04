@@ -37,6 +37,9 @@ To include optional Distil-Whisper and Qwen3-ASR 0.6B, and use Qwen3-1.7B as the
 
 ```bash
 uv run --extra rocm translate --download-models --engines all --judge qwen
+
+# Compact Qwen3-ASR 0.6B only, no fusion judge
+uv run --extra rocm translate --download-models --engines qwen06 --no-judge
 ```
 
 To fetch only a subset, including the compact Qwen variant when desired:
