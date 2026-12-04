@@ -6,13 +6,21 @@ The main application is `run_all.py`, installed as `translate`. It coordinates f
 
 ```mermaid
 flowchart TD
-  A[Input media folder] --> B[Discover supported files]
-  B --> C[Preprocess: extract mic and NVDA WAVs]
-  C --> D[Run seven default ASR engines sequentially]
-  D --> E[Compare: reference scores or disagreement]
-  D --> F[Fuse: align, vote, optional LLM judge]
-  E --> G[compare.md / compare.json]
-  F --> H[final TXT / SRT and decision audit]
+  A[Input recording folder] --> B[Discover recordings]
+  B --> C[Preprocess with ffmpeg]
+  C --> D[Write mic.wav and nvda.wav]
+  D --> E[Launch selected ASR engine subprocess]
+  E --> F{Engine runtime}
+  F -->|PyTorch models| G[ROCm GPU or CPU fallback]
+  F -->|Moonshine / SenseVoice| H[sherpa-onnx on CPU]
+  G --> I[Write per-engine JSON and TXT/SRT]
+  H --> I
+  I --> J{More selected engines?}
+  J -->|Yes| E
+  J -->|No| K[Compare outputs]
+  K --> L[Write compare.md and compare.json]
+  L --> M[Fuse mic and NVDA independently]
+  M --> N[Write final TXT/SRT and decisions.json]
 ```
 
 The default stages are `preprocess,transcribe,compare,fuse`. A folder is scanned non-recursively. Supported inputs are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS. A same-stem MP4 next to an MKV is treated as the MKV playback remux and skipped as a duplicate.
@@ -38,7 +46,7 @@ uv run translate DIR --steps preprocess
 
 The orchestrator gets engine definitions from `scripts/engines.py`. The seven default registered tags are `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `nemotron` and `qwen`. Optional tags are `distil`, `qwen06`, `moonshine` and `sensevoice`. Distil and Qwen 0.6B are related to default model families; Moonshine and SenseVoice are CPU-only mobile/edge ONNX models.
 
-Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/whisper/` or `<name>/sensevoice/`.
+Each selected engine is launched as a separate Python process. This keeps model dependencies isolated at process level and allows GPU memory to be released between models. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/whisper/` or `<name>/sensevoice/`. PyTorch engines use ROCm when available and can fall back to CPU; Moonshine and SenseVoice use sherpa-onnx on CPU by design.
 
 The wrappers share `scripts/common.py`:
 
