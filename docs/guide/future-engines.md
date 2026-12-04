@@ -54,4 +54,4 @@ A candidate should only be promoted into the active engine registry if it:
 - passes smoke tests and repeatable real-audio tests; and
 - adds useful accuracy or architectural diversity rather than merely duplicating another engine's errors.
 
-Until those checks are complete, the existing registered engines remain the supported ASR set. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
+Until those checks are complete, Voxtral remains a research candidate; Qwen3-ASR is already part of the supported default engine set. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
