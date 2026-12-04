@@ -12,9 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Native Windows support for the Python `translate` application, with NVIDIA CUDA or CPU execution; Linux retains NVIDIA CUDA, AMD ROCm and CPU options.
 
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
-- Eight default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, Microsoft VibeVoice-ASR, NVIDIA Nemotron 3.5 ASR.
+- Eight default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, NVIDIA Nemotron 3.5 ASR and native Qwen3-ASR 1.7B.
 - Optional `distil` engine using Distil-Whisper large-v3. It is English-only, shares Whisper's initial-prompt vocabulary support, and is excluded from the default vote because it is a distilled Whisper-family sibling.
-- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Fun-ASR uses prompt plus keywords, VibeVoice uses context, Granite uses a keyword list; Parakeet, Kyutai and Nemotron do not accept vocabulary hints.
+- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Qwen uses free-form context, Fun-ASR uses prompt plus keywords, Granite uses a keyword list; Parakeet, Kyutai and Nemotron do not accept vocabulary hints.
 - One shared set of decoding options on the Python engines and `translate`: `--language`, `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--no-speech-threshold`, `--logprob-threshold` and `--compression-ratio-threshold`. Each engine maps supported options to its native interface and reports unsupported options.
 - Per-track agreement fusion with a constrained LLM tie-breaker, an auditable decision JSON, comparison reports, ROCm detection and CPU fallback.
 - MkDocs documentation covering installation, usage, model runtimes, codebase internals, fusion, outputs, configuration, troubleshooting and development.
