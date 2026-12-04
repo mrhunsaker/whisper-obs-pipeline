@@ -45,7 +45,7 @@ Blank lines and lines whose first non-space character is `#` are ignored. Remain
 
 - `--prompt "term one, term two"` overrides the dictionary for that invocation.
 - `--dictionary PATH` selects another dictionary file.
-- Engines without a prompt/context input (Parakeet and Kyutai in this implementation) skip it. Distil-Whisper uses Whisper's initial-prompt token IDs, with the same 224-token cap.
+- Engines without a prompt/context input (Parakeet, Kyutai and Nemotron in this implementation) skip it. Qwen receives the dictionary as free-form context. Distil-Whisper uses Whisper's initial-prompt token IDs, with the same 224-token cap.
 - The orchestrator forwards prompts only to engines registered as prompt-capable.
 
 ## Environment variables used by libraries and devices
