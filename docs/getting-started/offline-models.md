@@ -20,35 +20,35 @@ Clone the repository, install FFmpeg and synchronize the Python environment befo
 ```bash
 git clone https://github.com/mrhunsaker/whisper-obs-pipeline.git
 cd whisper-obs-pipeline
-uv sync
+uv sync --extra rocm
 ```
 
 Choose the appropriate PyTorch wheel source for your machine as described in [Installation](installation.md). For AMD ROCm on Linux, retain `--extra rocm` on subsequent `uv run` commands, or use `--no-sync` after the environment has been synchronized with that extra.
 
 ## 2. Prefetch the models you will use
 
-For the standard seven-engine workflow and default fusion judge:
+For the standard eight-engine workflow and default fusion judge:
 
 ```bash
-uv run translate --download-models
+uv run --extra rocm translate --download-models
 ```
 
 To include optional Distil-Whisper and use Qwen3-1.7B as the fusion judge:
 
 ```bash
-uv run translate --download-models --engines all --judge qwen
+uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
 To fetch only a subset:
 
 ```bash
-uv run translate --download-models --engines whisper,granite,parakeet --judge granite
+uv run --extra rocm translate --download-models --engines whisper,granite,parakeet --judge granite
 ```
 
 If you will fuse by voting only, omit the judge:
 
 ```bash
-uv run translate --download-models --no-llm
+uv run --extra rocm translate --download-models --no-llm
 ```
 
 The downloader reports each model as cached or failed and returns a nonzero exit code if any requested asset could not be downloaded. Do not treat a partial download as a successful offline preparation.
@@ -58,14 +58,14 @@ The downloader reports each model as cached or failed and returns a nonzero exit
 By default, the Hugging Face cache is under your user profile (typically `~/.cache/huggingface` on Linux). To use a larger or removable drive, supply `--model-cache` during both prefetch and inference:
 
 ```bash
-uv run translate --download-models --model-cache /data/wop-models
-uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
+uv run --extra rocm translate --download-models --model-cache /data/wop-models
+uv run --extra rocm translate ~/Videos/recordings --offline --model-cache /data/wop-models
 ```
 
 On Windows PowerShell:
 
 ```powershell
-uv run translate --download-models --model-cache "D:\ModelCache\whisper-obs-pipeline"
+uv run --extra rocm translate --download-models --model-cache "D:\ModelCache\whisper-obs-pipeline"
 uv run translate "$HOME\Videos\recordings" --offline --model-cache "D:\ModelCache\whisper-obs-pipeline"
 ```
 
@@ -76,13 +76,13 @@ The option sets `HF_HOME` to the chosen directory and `HF_HUB_CACHE` to its `hub
 After prefetching succeeds, disconnect from the network and run:
 
 ```bash
-uv run translate ~/Videos/recordings --offline
+uv run --extra rocm translate ~/Videos/recordings --offline
 ```
 
 If you used a custom cache, include the same `--model-cache` path. If you selected a non-default engine set or judge during prefetch, select the same set at inference time:
 
 ```bash
-uv run translate ~/Videos/recordings --engines all --judge qwen --offline
+uv run --extra rocm translate ~/Videos/recordings --engines all --judge qwen --offline
 ```
 
 For a network-isolated execution where the Python environment is already installed, prevent `uv` from trying to synchronize packages:
@@ -91,7 +91,7 @@ For a network-isolated execution where the Python environment is already install
 uv run --no-sync translate ~/Videos/recordings --offline
 ```
 
-For an AMD ROCm environment that was synchronized with the ROCm extra, retain that extra or use `--no-sync`:
+For an AMD-only system, install and prefetch with `uv sync --extra rocm`, then keep `--extra rocm` on every `uv run` command. This prevents uv from replacing your ROCm PyTorch build with the default PyPI build. If the environment is already synchronized correctly, `uv run --no-sync` also preserves it.
 
 ```bash
 uv run --extra rocm translate ~/Videos/recordings --offline
@@ -99,13 +99,15 @@ uv run --extra rocm translate ~/Videos/recordings --offline
 uv run --no-sync translate ~/Videos/recordings --offline
 ```
 
+The Qwen ASR snapshot is included in the default prefetch and contains its model weights, processor, tokenizer and configuration files. At inference, Qwen also passes `local_files_only=True` when `--offline` is set. Its GPU path uses PyTorch ROCm/HIP with bfloat16 weights and PyTorch SDPA attention; it does not require FlashAttention or a CUDA-only extension. Actual RX 7700S inference still needs validation on the target machine.
+
 Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. A missing model, tokenizer or processor file causes a load error; the application does not silently switch back to downloading.
 
 ## 5. Keep the prefetch and inference selections aligned
 
 | Prefetch command | Inference requirement |
 |---|---|
-| `--engines default` (default) | Run the default seven ASR engines |
+| `--engines default` (default) | Run the default eight ASR engines |
 | `--engines all` | Run all registered engines, including Distil-Whisper |
 | `--engines whisper,granite,parakeet` | Run only the selected ASR engines |
 | `--judge granite` (default) | Use `--judge granite` or the default judge |
