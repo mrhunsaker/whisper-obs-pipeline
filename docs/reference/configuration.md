@@ -68,7 +68,7 @@ The `translate` application sets GPU-related variables before model imports. Set
 |---|---|---|
 | Input folder | Current directory | Non-recursive scan |
 | Stages | preprocess, transcribe, compare, fuse | Select with `--steps` |
-| ASR engines | Seven default engines | `--engines all` includes optional Distil-Whisper; `--engines distil` runs only that model |
+| ASR engines | Eight default engines | `--engines all` includes optional Distil-Whisper; `--engines distil` runs only that model |
 | Microphone stream | 1 | Zero-based audio-stream index |
 | Screen-reader stream | 2 | Zero-based audio-stream index |
 | Labels | `MRH`, `NVDA` | Change with `--mic-label` and `--nvda-label` |
