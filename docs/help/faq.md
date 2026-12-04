@@ -24,7 +24,7 @@ The repository-root `.dictionary` file is converted to a vocabulary hint for Whi
 
 ## Why was Fun-ASR removed?
 
-The configured 800M Fun-ASR-Nano checkpoint produced repetitive fragments (for example, “one one one two two”) in the target recordings, so it was removed from the registry and default fusion. The 800M Fun-ASR-MLT-Nano sibling is not a larger model; the 7.7B upstream variant is beyond the current 8 GB GPU target and has not been integrated. The project instead offers optional CPU-oriented Moonshine and SenseVoice models.
+The configured 800M Fun-ASR-Nano checkpoint produced repetitive fragments (for example, “one one one two two”) in the target recordings, so it was removed from the registry and default fusion. The 800M Fun-ASR-MLT-Nano sibling is not a larger model; the 7.7B upstream variant is marked non-open-source and its estimated BF16 weights alone are about 15.4 GB, leaving inadequate headroom on a 16 GB GPU. The project instead offers optional CPU-oriented Moonshine and SenseVoice models.
 
 ## Why are some promising models not included?
 
