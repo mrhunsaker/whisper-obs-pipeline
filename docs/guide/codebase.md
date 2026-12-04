@@ -12,7 +12,7 @@ The data flow is:
 flowchart TD
   A[Recording file] --> B[preprocess.py / ffmpeg]
   B --> C[mic.wav and nvda.wav at 16 kHz]
-  C --> D[Eight default engine subprocesses (optional Distil-Whisper with --engines all)]
+  C --> D[Eight default engine subprocesses (optional Distil-Whisper and Qwen3-ASR 0.6B with --engines all)]
   D --> E[Per-engine JSON and merged TXT/SRT]
   E --> F[compare_models.py]
   E --> G[fuse_transcripts.py]
