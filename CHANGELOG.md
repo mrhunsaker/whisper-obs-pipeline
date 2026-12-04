@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Mermaid flow diagrams for end-to-end orchestration, runtime/backend boundaries, and independent transcript-fusion decisions.
+- Optional CPU-only Moonshine Base and SenseVoice Small ASR adapters using quantized sherpa-onnx checkpoints; both support strict offline prefetch and inference.
+
 - Optional CPU-only Moonshine Base English and SenseVoice Small engines through sherpa-onnx, using int8 ONNX checkpoints, selective model prefetch, and strict offline cache loading.
 - Optional native Transformers Qwen3-ASR 0.6B (`Qwen/Qwen3-ASR-0.6B-hf`) using the shared ROCm/HIP BF16 + SDPA adapter; included in selective/all-engine model prefetch and strict offline loading.
 - Documentation of higher-memory VibeVoice-ASR-HF and Voxtral Mini 3B candidates, with published memory estimates and hardware planning notes.
