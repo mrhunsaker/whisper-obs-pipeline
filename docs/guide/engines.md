@@ -101,6 +101,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Language:** Supports automatic language identification or an explicit language via `--language`.
 - **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.
 - **Loading:** bfloat16 on GPU and float32 on CPU. On AMD, the normal PyTorch HIP device path is used with `attn_implementation="sdpa"`; this avoids a FlashAttention dependency and uses PyTorch's supported attention kernels. No CUDA-only extension or `torch.compile` path is required.
+- **Hardware qualification:** The ROCm code path is configured for the AMD GPU, but actual inference on the RX 7700S remains to be tested locally.
 
 ## NVIDIA Nemotron 3.5 ASR — `nemotron`
 
