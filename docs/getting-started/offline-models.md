@@ -8,7 +8,7 @@ The project uses the Hugging Face cache for Transformers models and supporting f
 
 The default prefetch includes:
 
-- Seven default ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano and Nemotron.
+- Eight default ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano, Nemotron and native Qwen3-ASR.
 - The default Granite 4.0 micro fusion judge.
 
 Distil-Whisper is registered but optional. Use `--engines all` to include it. The fusion judge is independent of the ASR engine selection and is included unless you request `--no-llm`.
