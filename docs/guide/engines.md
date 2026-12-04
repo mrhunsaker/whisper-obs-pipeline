@@ -91,7 +91,18 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
 
-## Qwen3-ASR 1.7B — `qwen`\n\n- **Checkpoint:** [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), Apache-2.0; supports language identification and transcription for 30 languages and 22 Chinese dialects.\n- **Code:** `scripts/qwen_pipeline.py`.\n- **Transformers:** Native support from 5.13.0; this project already requires 5.17.0 or later.\n- **Runtime:** Native `AutoProcessor` and `AutoModelForMultimodalLM`; uses `apply_transcription_request()` and the processor's parsed transcription output. No `qwen-asr` package or remote code is used.\n- **Vocabulary:** `--prompt` / `.dictionary` is passed as free-form context using the model's documented prompt input.\n- **Language:** Supports automatic language identification or an explicit language via `--language`.\n- **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.\n- **Loading:** bfloat16 on GPU and float32 on CPU. ROCm execution on the project's AMD hardware remains to be validated.\n\n## NVIDIA Nemotron 3.5 ASR — `nemotron`
+## Qwen3-ASR 1.7B — `qwen`
+
+- **Checkpoint:** [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), Apache-2.0; supports language identification and transcription for 30 languages and 22 Chinese dialects.
+- **Code:** `scripts/qwen_pipeline.py`.
+- **Transformers:** Native support from 5.13.0; this project already requires 5.17.0 or later.
+- **Runtime:** Native `AutoProcessor` and `AutoModelForMultimodalLM`; uses `apply_transcription_request()` and the processor's parsed transcription output. No `qwen-asr` package or remote code is used.
+- **Vocabulary:** `--prompt` / `.dictionary` is passed as free-form context using the model's documented prompt input.
+- **Language:** Supports automatic language identification or an explicit language via `--language`.
+- **Timestamps:** The ASR output is text plus language metadata; this wrapper does not load the separate forced aligner. The common pipeline assigns chunk-level timing.
+- **Loading:** bfloat16 on GPU and float32 on CPU. ROCm execution on the project's AMD hardware remains to be validated.
+
+## NVIDIA Nemotron 3.5 ASR — `nemotron`
 
 - **Checkpoint:** `nvidia/nemotron-3.5-asr-streaming-0.6b`, a multilingual 600M-parameter RNNT model supporting 40 language locales.
 - **Code:** `scripts/nemotron_pipeline.py`.
