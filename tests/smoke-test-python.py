@@ -359,8 +359,8 @@ with tempfile.TemporaryDirectory() as td:
 
     check(run_all.main([str(folder), "--engines", "nonsense", "--dry-run"]) == 2, "unknown engine is rejected")
     check("whispercpp" not in engines.ALL_TAGS, "run_all registry excludes the shell-based whisper.cpp engine")
-    check("qwen" not in engines.ENGINES and (HERE / "scripts" / "qwen_pipeline.py").is_file(),
-          "legacy Qwen wrapper is preserved but not registered as a runnable engine")
+    check("qwen" in engines.DEFAULT_TAGS and engines.ENGINES["qwen"].script == "qwen_pipeline.py",
+          "native Qwen3-ASR is registered as a default engine")
     check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "nemotron"))
           and "vibevoice" not in engines.ALL_TAGS
           and not (HERE / "scripts" / "vibevoice_pipeline.py").exists(),
@@ -397,6 +397,23 @@ with tempfile.TemporaryDirectory() as td:
         check(mod.SPEC.supports <= set(common.SHARED_OPTIONS), f"{modname}: supports only known options")
 
     qw = importlib.import_module("qwen_pipeline")
+    check(qw.SPEC.default_model_id == "Qwen/Qwen3-ASR-1.7B-hf" and "prompt" in qw.SPEC.supports,
+          "qwen: uses the native Transformers checkpoint and context input")
+    class QwenBatch:
+        def to(self, device, dtype):
+            self.to_args = (device, dtype)
+            return self
+    class QwenProcessor:
+        def apply_transcription_request(self, **kwargs):
+            self.kwargs = kwargs
+            return QwenBatch()
+    class QwenModel:
+        device, dtype = "cpu", "float32"
+    qproc = QwenProcessor()
+    qbatch = qw.prepare_inputs(qproc, "sample.wav", QwenModel(), ns_for(qw, "--language", "en", "--prompt", "NVDA, JAWS"))
+    check(qproc.kwargs == {"audio": "sample.wav", "language": "English", "prompt": "Vocabulary: NVDA, JAWS"}
+          and qbatch.to_args == ("cpu", "float32"),
+          "qwen: native request forwards audio, language and vocabulary and uses model device/dtype")
     wh = importlib.import_module("whisper_pipeline")
     di = importlib.import_module("distil_pipeline")
     gr = importlib.import_module("granite_pipeline")
