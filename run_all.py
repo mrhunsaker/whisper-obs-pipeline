@@ -13,7 +13,7 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ : whisper, granite, granite41, parakeet,
-                  kyutai, funasr, nemotron, qwen (eight default engines; optional Distil-Whisper).
+                  kyutai, funasr, nemotron, qwen (eight default engines; optional Distil-Whisper and Qwen3-ASR 0.6B).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
