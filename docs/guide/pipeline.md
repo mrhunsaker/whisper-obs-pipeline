@@ -8,7 +8,7 @@ The main application is `run_all.py`, installed as `translate`. It coordinates f
 flowchart TD
   A[Input media folder] --> B[Discover supported files]
   B --> C[Preprocess: extract mic and NVDA WAVs]
-  C --> D[Run seven default ASR engines sequentially]
+  C --> D[Run eight default ASR engines sequentially]
   D --> E[Compare: reference scores or disagreement]
   D --> F[Fuse: align, vote, optional LLM judge]
   E --> G[compare.md / compare.json]
