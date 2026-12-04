@@ -2,11 +2,11 @@
 
 The `translate` application registers **ten Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper and Qwen3-ASR 0.6B. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints; including them by default would give those model families extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
-The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for Voxtral.
+The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for VibeVoice and Voxtral.
 
 The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
-All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
+All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper and Qwen3-ASR 0.6B. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
 
 ## At a glance
 
