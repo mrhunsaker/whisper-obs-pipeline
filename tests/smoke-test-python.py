@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as td:
 
     base = "Okay I'm opening the worksheet now and reading the first question"
     put("granite41", base + ".", "Heading level one beginning worksheet")
-    put("funasr", base, "Heading level 1 beginning worksheet")
+    put("sensevoice", base, "Heading level 1 beginning worksheet")
     put("parakeet", "okay I'm opening the work sheet now and reading the first question",
         "heading level one beginning work sheet")
     put("whisper", "Okay, I'm opening the worksheet now and reading the first question.",
@@ -191,7 +191,7 @@ with tempfile.TemporaryDirectory() as td:
             FakeJudge.calls.append((hint, left, right, options, n_total))
             return [0.9 if "worksheet" in t else 0.1 for t, _ in options]
 
-    five = ["--force", "--engines", "granite41,funasr,parakeet,whisper,kyutai"]
+    five = ["--force", "--engines", "granite41,sensevoice,parakeet,whisper,kyutai"]
     rc = fuse.run([str(folder), *five], judge_factory=lambda a: FakeJudge())
     check(rc == 0, "fuse run succeeds")
     final = layout.final_txt(mkv).read_text()
@@ -210,15 +210,15 @@ with tempfile.TemporaryDirectory() as td:
           "the LLM is consulted only for contested regions")
 
     # contested region (2 vs 2 vs 1): judge decides when confident, plurality/priority when not
-    for t in ("granite41", "funasr", "parakeet", "whisper", "kyutai"):
+    for t in ("granite41", "sensevoice", "parakeet", "whisper", "kyutai"):
         shutil.rmtree(layout.engine_dir(mkv, t))
     put("granite41", "we saw a red car", "x")
-    put("funasr", "we saw a red car", "x")
+    put("sensevoice", "we saw a red car", "x")
     put("parakeet", "we saw a read car", "x")
     put("whisper", "we saw a read car", "x")
     put("kyutai", "we saw a reed car", "x")
     rank = {t: i for i, t in enumerate(engines.PRIORITY)}
-    cands = [fuse.load_candidate(mkv, t, "mic") for t in ("granite41", "funasr", "parakeet", "whisper", "kyutai")]
+    cands = [fuse.load_candidate(mkv, t, "mic") for t in ("granite41", "sensevoice", "parakeet", "whisper", "kyutai")]
 
     class PicksRed:
         def score(self, hint, left, right, options, n):
@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as td:
           "out-of-range donor boundary falls back to pivot surface")
 
     built = []
-    fuse.run([str(folder), "--force", "--engines", "granite41,funasr,parakeet", "--no-llm"],
+    fuse.run([str(folder), "--force", "--engines", "granite41,sensevoice,parakeet", "--no-llm"],
              judge_factory=lambda a: built.append(1) or FakeJudge())
     check(not built, "--no-llm never builds a judge")
 
@@ -257,7 +257,7 @@ with tempfile.TemporaryDirectory() as td:
         return real_fuse_track(candidates, judge, hint, *args, **kwargs)
     fuse.fuse_track = fail_nvda_track
     try:
-        rc = fuse.run([str(mkv), "--force", "--engines", "granite41,funasr,parakeet", "--no-llm"])
+        rc = fuse.run([str(mkv), "--force", "--engines", "granite41,sensevoice,parakeet", "--no-llm"])
     finally:
         fuse.fuse_track = real_fuse_track
     failed_decisions = json.loads((folder / stem / "final" / "decisions.json").read_text())
@@ -294,23 +294,23 @@ with tempfile.TemporaryDirectory() as td:
     check(len(one) == 1 and "only one engine" in rep1["note"], "single-engine track copied unchanged")
 
     # ---- compare ------------------------------------------------------------------------------
-    for t in ("granite41", "funasr", "parakeet", "whisper", "kyutai"):
+    for t in ("granite41", "sensevoice", "parakeet", "whisper", "kyutai"):
         shutil.rmtree(layout.engine_dir(mkv, t))
     put("granite41", base + ".", "Heading level one beginning worksheet")
-    put("funasr", base, "Heading level 1 beginning worksheet")
+    put("sensevoice", base, "Heading level 1 beginning worksheet")
     put("parakeet", "okay I'm opening the work sheet now and reading the first question",
         "heading level one beginning work sheet")
     (folder / stem / "ref.mic.txt").write_text(base)
-    res = compare_models.compare_recording(mkv, ["granite41", "funasr", "parakeet"], {})
+    res = compare_models.compare_recording(mkv, ["granite41", "sensevoice", "parakeet"], {})
     sc = res["sources"]["mic"]["scores"]
-    check(sc["funasr"]["wer"] == 0.0 and sc["granite41"]["wer"] == 0.0, "WER ignores punctuation/case")
+    check(sc["sensevoice"]["wer"] == 0.0 and sc["granite41"]["wer"] == 0.0, "WER ignores punctuation/case")
     check(sc["parakeet"]["wer"] > 0, "WER catches real differences")
-    check(res["sources"]["nvda"]["scores"]["funasr"].get("consensus_disagreement") is not None,
+    check(res["sources"]["nvda"]["scores"]["sensevoice"].get("consensus_disagreement") is not None,
           "consensus scoring works without a reference")
     check("final" in compare_models.ENGINES, "'final' can be compared via --engines")
 
     # ---- run_all with stub engines (real subprocesses) -----------------------------------------
-    for t in ("granite41", "funasr", "parakeet"):
+    for t in ("granite41", "sensevoice", "parakeet"):
         shutil.rmtree(layout.engine_dir(mkv, t))
     shutil.rmtree(layout.engine_dir(mkv, "final"))
     layout.final_txt(mkv).unlink()
@@ -364,13 +364,15 @@ with tempfile.TemporaryDirectory() as td:
     check("qwen06" in engines.ALL_TAGS and "qwen06" not in engines.DEFAULT_TAGS
           and engines.ENGINES["qwen06"].script == "qwen06_pipeline.py",
           "Qwen3-ASR 0.6B is registered as an optional engine")
-    check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "nemotron"))
+    check("nemotron" in engines.DEFAULT_TAGS and "sensevoice" not in engines.DEFAULT_TAGS
+          and "funasr" not in engines.ALL_TAGS
+          and not (HERE / "scripts" / "funasr_pipeline.py").exists()
           and "vibevoice" not in engines.ALL_TAGS
           and not (HERE / "scripts" / "vibevoice_pipeline.py").exists(),
           "new Transformers 5.x engines are part of the default engine set")
     check("canary-qwen" not in engines.ALL_TAGS,
           "Canary-Qwen is not registered")
-    check(engines.ENGINES["funasr"].supports_prompt
+    check(not engines.ENGINES["sensevoice"].supports_prompt
           and not engines.ENGINES["nemotron"].supports_prompt,
           "dictionary forwarding follows supported prompt inputs")
     check("distil" in engines.ALL_TAGS and "distil" not in engines.DEFAULT_TAGS
@@ -391,7 +393,7 @@ with tempfile.TemporaryDirectory() as td:
     ALL_FLAGS = ["--language", "en", "--temperature", "0.3", "--beam-size", "4", "--prompt", "NVDA, JAWS",
                  "--max-new-tokens", "200", "--threads", "6", "--seed", "7", "--no-speech-threshold", "0.5",
                  "--logprob-threshold", "-1.0", "--compression-ratio-threshold", "2.4"]
-    for modname in ("qwen_pipeline", "funasr_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "qwen06_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
+    for modname in ("qwen_pipeline", "sensevoice_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "qwen06_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
         mod = importlib.import_module(modname)
         ns = common.build_parser(mod.SPEC).parse_args([str(folder), *ALL_FLAGS])
         check(ns.temperature == 0.3 and ns.beam_size == 4 and ns.prompt == "NVDA, JAWS" and ns.threads == 6
@@ -601,6 +603,24 @@ with tempfile.TemporaryDirectory() as td:
     check(download_models.engine_model_id("qwen06", engines.ENGINES["qwen06"])
           == "Qwen/Qwen3-ASR-0.6B-hf",
           "model downloader prefetches optional Qwen3-ASR 0.6B for offline use")
+    check(download_models.engine_model_id("moonshine", engines.ENGINES["moonshine"])
+          == "csukuangfj/sherpa-onnx-moonshine-base-en-int8"
+          and download_models.ENGINE_ALLOW_PATTERNS["moonshine"]
+          == ["preprocess.onnx", "encode.int8.onnx", "uncached_decode.int8.onnx",
+              "cached_decode.int8.onnx", "tokens.txt"],
+          "model downloader fetches only Moonshine int8 ONNX runtime files")
+    check(download_models.engine_model_id("sensevoice", engines.ENGINES["sensevoice"])
+          == "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+          and download_models.ENGINE_ALLOW_PATTERNS["sensevoice"]
+          == ["model.int8.onnx", "tokens.txt"],
+          "model downloader fetches only SenseVoice int8 ONNX runtime files")
+    import moonshine_pipeline, sensevoice_pipeline
+    check(not moonshine_pipeline.SPEC.gpu and not sensevoice_pipeline.SPEC.gpu
+          and "moonshine" not in engines.DEFAULT_TAGS and "sensevoice" not in engines.DEFAULT_TAGS,
+          "Moonshine and SenseVoice are optional CPU-only engines")
+    check(moonshine_pipeline.SPEC.english_only
+          and sensevoice_pipeline.LANGUAGES == {"auto", "zh", "en", "ja", "ko", "yue"},
+          "mobile-oriented CPU engines expose their documented language scope")
     fusion_cache = fuse.build_parser().parse_args(
         [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
     check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
@@ -617,7 +637,7 @@ with tempfile.TemporaryDirectory() as td:
     for tag in ("nemotron", "parakeet", "kyutai"):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" not in cmd, f"run_all does not pass dictionary/prompt input to {tag}")
-    for tag in ("funasr", "qwen"):
+    for tag in ("sensevoice", "qwen"):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" in cmd, f"run_all forwards vocabulary/context to {tag}")
 
