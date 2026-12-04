@@ -6,7 +6,7 @@ The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the na
 
 The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
 
-All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper and Qwen3-ASR 0.6B. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
+All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper and Qwen3-ASR 0.6B, or pass `--engines qwen06` to prefetch only the compact Qwen variant. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
 
 ## At a glance
 
@@ -19,7 +19,8 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
-| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |\n| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Qwen3-ASR compact checkpoint, 30 languages | Transformers 5.13+ native | Same PyTorch ROCm/HIP + BF16 + SDPA adapter; target unvalidated | 30 s |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |
+| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Qwen3-ASR compact checkpoint, 30 languages | Transformers 5.13+ native | Same PyTorch ROCm/HIP + BF16 + SDPA adapter; target unvalidated | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
@@ -177,13 +178,15 @@ Published benchmark WER is not a guarantee for your workload. Screen-reader spee
 
 | Candidate | Dictionary / context capability | Compatibility and decision |
 |---|---|---|
+| [Microsoft VibeVoice-ASR-HF](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | Dedicated model-specific prompt path; not integrated with `.dictionary` | 16.7 GB BF16 weights alone, before inference overhead; exceeds both 8 GB and 16 GB targets. Research-only; see [higher-memory candidates](future-engines.md). |
+| [Mistral Voxtral Mini 3B 2507](https://huggingface.co/mistralai/Voxtral-Mini-3B-2507) | Model card does not document the project's dictionary interface | About 9.5 GB FP16/BF16 GPU memory per model card; not a fit for 8 GB. A 16 GB GPU is a more plausible evaluation target, pending ROCm validation. See [higher-memory candidates](future-engines.md). |
 
 
 ## Shared option support
 
 The common CLI provides a consistent interface, but each wrapper applies only options that have a meaningful native equivalent. An explicitly supplied unsupported option is reported once and ignored.
 
-| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Qwen | Granite | Parakeet | Kyutai |
+| Shared option | Whisper | Distil | Fun-ASR | Nemotron | Qwen / Qwen 0.6B | Granite | Parakeet | Kyutai |
 |---|---|---|---|---|---|---|---|---|---|
 | `--language` | Code / auto | English-only | ISO code | Locale / auto | Language hint / auto | Prompt instruction | English-only | English-only |
 | `--temperature` | Yes | Yes | Yes | No | Yes | Yes | No | Yes |
@@ -204,6 +207,8 @@ uv run scripts/whisper_pipeline.py RECORDING_OR_DIR
 uv run scripts/distil_pipeline.py RECORDING_OR_DIR
 uv run scripts/funasr_pipeline.py RECORDING_OR_DIR
 uv run scripts/nemotron_pipeline.py RECORDING_OR_DIR
+uv run scripts/qwen_pipeline.py RECORDING_OR_DIR
+uv run scripts/qwen06_pipeline.py RECORDING_OR_DIR
 uv run scripts/granite_pipeline.py RECORDING_OR_DIR --tag granite41 --model-id ibm-granite/granite-speech-4.1-2b
 uv run scripts/parakeet_pipeline.py RECORDING_OR_DIR --quantization fp32
 uv run scripts/kyutai_pipeline.py RECORDING_OR_DIR
