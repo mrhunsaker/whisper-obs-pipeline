@@ -29,6 +29,7 @@ ENGINES: dict[str, EngineDef] = {e.tag: e for e in [
     EngineDef("nemotron", "python", "nemotron_pipeline.py", (), "NVIDIA Nemotron 3.5 ASR 0.6B (40 locales)", False),
     EngineDef("qwen", "python", "qwen_pipeline.py", (), "Qwen3-ASR 1.7B (Transformers-native, 30 languages)"),
     EngineDef("qwen06", "python", "qwen06_pipeline.py", (), "Qwen3-ASR 0.6B (Transformers-native, 30 languages; optional)", True, False),
+    # Edge/mobile-oriented CPU models are optional so they do not add CPU work to the default GPU run.
     EngineDef("distil", "python", "distil_pipeline.py", (),
               "Distil-Whisper large-v3 (English, prompt-capable, optional)", True, False),
     EngineDef("moonshine", "python", "moonshine_pipeline.py", (),
