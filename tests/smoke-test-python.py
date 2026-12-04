@@ -630,6 +630,16 @@ with tempfile.TemporaryDirectory() as td:
         [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
     check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
           "standalone fusion exposes offline and cache options")
+    battery_args = pa.parse_args([str(folder), "--min-battery", "30"])
+    check(battery_args.min_battery == 30, "run_all: minimum battery guard is optional and accepts a threshold")
+    real_battery = run_all.get_battery_percent
+    run_all.get_battery_percent = lambda: 29
+    check(not run_all.battery_allows_next(30), "battery guard blocks the next engine below threshold")
+    run_all.get_battery_percent = lambda: 30
+    check(run_all.battery_allows_next(30), "battery guard permits an engine at the exact threshold")
+    run_all.get_battery_percent = lambda: (_ for _ in ()).throw(RuntimeError("unavailable"))
+    check(not run_all.battery_allows_next(30), "battery guard stops safely when battery status is unavailable")
+    run_all.get_battery_percent = real_battery
     check(pa.prog == "translate" and d.engines == "default" and d.judge == "granite" and d.language == "en",
           "run_all defaults: core engines, granite judge, English, prog 'translate'")
     check(fuse.build_parser().parse_args([str(folder)]).judge == "granite" and fuse.JUDGES["granite"] == "ibm-granite/granite-4.0-micro",
