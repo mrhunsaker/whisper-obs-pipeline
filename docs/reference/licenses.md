@@ -102,7 +102,6 @@ Documentation build dependencies are declared separately in `docs/requirements.t
 
 ## 6. Inactive, legacy, and research-only code
 
-- Qwen3-ASR is active through `scripts/qwen_pipeline.py` and the native Transformers API. The legacy `qwen-asr` package is not installed; the selected HF checkpoint is listed in the model inventory above.
 - `docs/guide/future-engines.md` describes candidate models for future evaluation. A candidate's license is not a license for the active pipeline; review the exact model repository before adding it.
 - The original whisper.cpp script is an optional independent workflow and is not covered by the Python `translate --download-models` command.
 
