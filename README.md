@@ -70,7 +70,8 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
-| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | PyTorch ROCm/HIP + BF16 + SDPA; target GPU run not yet validated |\n| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Transformers 5.13+ (native) | Same ROCm/HIP + BF16 + SDPA path; target GPU run not yet validated |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | PyTorch ROCm/HIP + BF16 + SDPA; target GPU run not yet validated |
+| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Transformers 5.13+ (native) | Same ROCm/HIP + BF16 + SDPA path; target GPU run not yet validated |
 | `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
