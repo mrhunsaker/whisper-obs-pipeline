@@ -13,7 +13,7 @@ For every recording in the folder (mkv mp4 mov webm m4a mp3 aac flac ogg opus):
                   multitrack: stream 0 = playback mix (never decoded), 1 = mic, 2 = screen reader.
   2. transcribe   every engine, one process at a time (frees the GPU between models), each into
                   its own sub folder <name>/<engine>/ : whisper, granite, granite41, parakeet,
-                  kyutai, funasr, nemotron, qwen (eight default engines; optional Distil-Whisper and Qwen3-ASR 0.6B).
+                  kyutai, nemotron, qwen (seven default engines; optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice).
   3. compare      <name>/compare.md - WER (if you supply a reference) or agreement between engines.
   4. fuse         an agreement vote across all engines, with a small Granite model (default; Qwen
                   with --judge qwen) deciding only the contested spots -> <name>.final.txt / .final.srt beside the recording.
@@ -25,14 +25,13 @@ WOP_TARGET_S, WOP_JOBS, WOP_MIN_CONF, ... Flags given on the command line
 still win. Command-line flags always override .env.
 
 Vocabulary: a repo-root .dictionary file (one term per line, '#' comments) is used as the
---prompt vocabulary hint for engines that support one (whisper, distil, funasr, qwen and granite). Parakeet,
-Kyutai and Nemotron skip vocabulary hints.
+--prompt vocabulary hint for engines that support one (whisper, distil, qwen and granite). Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice skip vocabulary hints.
 Override with --prompt; point elsewhere with --dictionary.
 
 Finished work is skipped on re-runs (use --force to redo). One engine failing never stops the rest.
 
 Examples
-    uv run translate ~/Videos/recordings --engines funasr,granite41,parakeet       # subset
+    uv run translate ~/Videos/recordings --engines sensevoice,granite41,parakeet       # subset
     uv run translate ~/Videos/recordings --steps preprocess                      # only split audio
     uv run translate ~/Videos/recordings --steps fuse --judge qwen               # re-fuse with another judge
     uv run translate ~/Videos/recordings --dry-run                               # show the plan
