@@ -31,6 +31,8 @@ flowchart LR
   D --> F[CPU fallback]
   C --> G[sherpa-onnx adapter]
   G --> H[CPU inference: Moonshine / SenseVoice]
+  C --> P[onnx-asr adapter]
+  P --> R[CPU inference: Parakeet]
   B --> I[Per-engine output directory]
   I --> J[compare_models.py]
   I --> K[fuse_transcripts.py]
@@ -38,7 +40,7 @@ flowchart LR
   K --> M[Final transcript and decision audit]
 ```
 
-The subprocess boundary is intentional: model runtimes are loaded one at a time, while the shared audio contract and output format remain consistent. The CPU-only ONNX engines bypass the PyTorch/ROCm device path.
+The subprocess boundary is intentional: model runtimes are loaded one at a time, while the shared audio contract and output format remain consistent. The CPU-only ONNX engines bypass the PyTorch/ROCm device path: Parakeet uses `onnx-asr`, while Moonshine and SenseVoice use `sherpa-onnx`.
 
 ## Top-level files
 
