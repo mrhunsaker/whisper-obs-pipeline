@@ -37,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
-- Removed the `funasr` engine (`FunAudioLLM/Fun-ASR-Nano-2512-hf`) after it produced repetitive fragments in the target workload. The alternative 800M MLT Nano checkpoint is not a larger replacement; the upstream 7.7B variant is outside the current 8 GB target and was not implemented.
+- Removed the `funasr` engine (`FunAudioLLM/Fun-ASR-Nano-2512-hf`) after it produced repetitive fragments in the target workload. The alternative 800M MLT Nano checkpoint is not a larger replacement; the upstream 7.7B model is marked non-open-source and has an estimated 15.4 GB BF16 weight footprint before overhead, so it is not a viable local replacement for this 8 GB system or a 16 GB card.
 - Removed the Mandarin-only SeACo-Paraformer engine and its optional FunASR toolkit dependency; this project is focused on English transcription.
 - Temporarily removed the Canary-Qwen NeMo integration and dependency because its CUDA-specific PyTorch index conflicts with ROCm resolution.
 
