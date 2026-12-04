@@ -10,7 +10,7 @@
 [![Contributors](https://img.shields.io/github/contributors/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/graphs/contributors)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares seven default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
+A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
 [MRH] Okay, I'm opening the worksheet now.
@@ -56,13 +56,13 @@ This program does not diarize a mixed waveform. The two sources must already be 
 ## Four processing stages
 
 1. **Preprocess:** ffmpeg extracts the selected tracks as mono 16 kHz WAV files and can remux MKV to MP4 without re-encoding.
-2. **Transcribe:** seven default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper can be selected explicitly.
+2. **Transcribe:** eight default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper can be selected explicitly.
 3. **Compare:** calculate WER/CER against reference text when supplied; otherwise measure inter-engine disagreement.
 4. **Fuse:** align words, accept consensus and strict-majority readings, and use a constrained language model when no strict majority exists.
 
 The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file.
 
-## The seven default Python ASR engines
+## The eight default Python ASR engines
 
 | Tag | Default checkpoint | Runtime | Device |
 |---|---|---|---|
@@ -70,6 +70,7 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | ROCm/CPU not model-tested |
 | `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
@@ -85,7 +86,7 @@ uv run translate --download-models
 uv run translate --download-models --engines all --judge qwen
 ```
 
-The first command prefetches the seven default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and caches Qwen3-1.7B for fusion. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
+The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
 
 ```bash
 uv run translate --download-models --model-cache /data/wop-models
@@ -100,9 +101,9 @@ On Windows PowerShell, replace the Linux path with a Windows path, for example `
 uv run translate --download-models                        # pre-download default ASR models + fusion judge
 uv run translate DIR --offline                            # run using cached models only
 uv run translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
-uv run translate DIR                                      # all stages and seven default engines
+uv run translate DIR                                      # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
-uv run translate DIR --engines all                        # all eight registered engines
+uv run translate DIR --engines all                        # all nine registered engines
 uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
@@ -114,7 +115,7 @@ uv run translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mappin
 uv run translate DIR --prompt "NVDA, JAWS, ARIA"           # vocabulary hint
 ```
 
-The main command accepts a folder and scans it non-recursively. The legacy `scripts/qwen_pipeline.py` file is retained but is not registered or installed as part of the shared runtime; its `qwen-asr` dependency pins Transformers to 4.57.6. Use `--judge qwen` only for the separate fusion LLM role. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
+The main command accepts a folder and scans it non-recursively. `qwen` is a native Transformers ASR engine using `Qwen/Qwen3-ASR-1.7B-hf`; it does not install the legacy `qwen-asr` wrapper. `--judge qwen` remains a separate fusion-LLM selection and uses `Qwen/Qwen3-1.7B`, not the ASR checkpoint. Engine scripts also accept individual recordings. Supported formats are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS.
 
 ## Output layout
 
@@ -128,7 +129,7 @@ demo.final.srt           matching timed captions
 demo/
   audio/mic.wav          16 kHz mono microphone
   audio/nvda.wav         16 kHz mono screen reader
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ [optional: distil/]
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/ [optional: distil/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
   compare.md              human-readable comparison
@@ -145,7 +146,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), Granite Speech (keyword list). Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), Granite Speech (keyword list). Qwen receives the terms as free-form vocabulary context; Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 
@@ -164,7 +165,7 @@ They exercise orchestration and output behavior with synthetic media and stubs, 
 
 - [Installation](docs/getting-started/installation.md) · [Quick start](docs/getting-started/quickstart.md)
 - [Pipeline internals](docs/guide/pipeline.md) · [Codebase tour](docs/guide/codebase.md)
-- [Model-by-model guide](docs/guide/engines.md) · [Future ASR candidates (Qwen and Voxtral)](docs/guide/future-engines.md) · [Fusion algorithm](docs/guide/fusion.md)
+- [Model-by-model guide](docs/guide/engines.md) · [Future ASR candidates (Voxtral)](docs/guide/future-engines.md) · [Fusion algorithm](docs/guide/fusion.md)
 - [Comparison](docs/guide/comparing.md) · [Output files](docs/guide/outputs.md)
 - [Configuration](docs/reference/configuration.md) · [Troubleshooting](docs/help/troubleshooting.md)
 
