@@ -80,7 +80,7 @@ Converts transcript segments into comparable word units while retaining the orig
 
 ### `scripts/whispercpp_runner.py` — legacy whisper.cpp helper
 
-Contains Python helpers for constructing and running `whisper-cli` commands and writing results in the engine output layout. It is **not wired into the current `run_all.py` orchestrator or the six-engine registry**. The active standalone workflow is `scripts/whisperCPPPipeline.sh`; the Python `translate` command does not invoke whisper.cpp. Treat this module as retained/legacy code unless a future change explicitly integrates it.
+Contains Python helpers for constructing and running `whisper-cli` commands and writing results in the engine output layout. It is **not wired into the current `run_all.py` orchestrator or the nine-engine registry**. The active standalone workflow is `scripts/whisperCPPPipeline.sh`; the Python `translate` command does not invoke whisper.cpp. Treat this module as retained/legacy code unless a future change explicitly integrates it.
 
 ## ASR wrapper scripts
 
