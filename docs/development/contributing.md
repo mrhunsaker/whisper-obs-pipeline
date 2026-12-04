@@ -62,7 +62,7 @@ The Python test builds a synthetic OBS-style recording with ffmpeg (three audio 
 - fusion: majorities, language-model tie-breaks, low-confidence fallback, single-engine tracks, `--no-llm`,
 - comparison with and without a reference,
 - every engine script accepts every shared option, and each maps it to its own native term,
-- the `translate` defaults (six core engines; optional Distil-Whisper excluded unless selected, Granite judge, English) and option passthrough,
+- the `translate` defaults (eight core engines; optional Distil-Whisper excluded unless selected, Granite judge, English) and option passthrough,
 - the standalone shell script's transcript merge behavior,
 - the whole pipeline end to end, in real subprocesses, with stub engines.
 
