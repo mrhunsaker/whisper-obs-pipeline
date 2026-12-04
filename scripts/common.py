@@ -1,4 +1,4 @@
-"""Shared plumbing for the model scripts (Whisper, Granite, Fun-ASR, Nemotron, Canary, etc.).
+"""Shared plumbing for the model scripts (Whisper, Granite, Nemotron, Qwen, and CPU ONNX engines).
 
 Input   : OBS multitrack recordings. Audio stream 0 is the playback MIX and is never decoded
           or transcribed; stream 1 = mic, stream 2 = screen reader by default (the numbering of
@@ -17,8 +17,8 @@ Speed   : only speech regions are sent to the model (energy-based VAD), so silen
 Device  : AMD GPU through a ROCm build of PyTorch first; on a load failure, HIP error or repeated
           out-of-memory it drops to CPU and carries on.
 Vocab   : a repo-root .dictionary file (one term per line, '#' comments) is loaded as the
-          --prompt hint for Whisper, Distil, Fun-ASR (prompt + keywords), Granite
-          and Granite. Parakeet, Kyutai and Nemotron skip it. Override with
+          --prompt hint for Whisper, Distil-Whisper, Qwen and Granite.
+          Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice skip it. Override with
           --prompt; point somewhere else with --dictionary.
 """
 from __future__ import annotations
@@ -157,7 +157,7 @@ def add_decoding_args(p: argparse.ArgumentParser) -> None:
                    help="beam-search width; 1 = greedy. Default: the engine's own")
     g.add_argument("--prompt", default=None,
                    help="vocabulary hint such as names and jargon (NVDA, JAWS, ARIA). It biases spelling; it is "
-                        "not an instruction. Whisper: initial prompt; Fun-ASR: free-form prompt + keywords; Granite: keyword list. "
+                        "not an instruction. Whisper: initial prompt; Qwen: free-form context; Granite: keyword list. "
                         "Default: the terms of .dictionary in the repo root, when that file exists")
     g.add_argument("--dictionary", default=str(DEFAULT_DICTIONARY),
                    help=f"vocabulary file, one term per line, '#' comments (default {DEFAULT_DICTIONARY}); "
@@ -239,7 +239,7 @@ def load_dictionary(path: Optional[str | Path]) -> Optional[str]:
 def apply_dictionary(args: argparse.Namespace, spec: Optional[ModelSpec] = None) -> None:
     """Fill --prompt from --dictionary when the user gave no prompt and the engine can use one.
 
-    Engines without a prompt input (parakeet, kyutai) skip the dictionary entirely, so they do
+    Engines without a prompt input (parakeet, kyutai, nemotron, moonshine, sensevoice) skip the dictionary entirely, so they do
     not spam "ignored" notices on every run."""
     if getattr(args, "prompt", None) is not None:
         return
