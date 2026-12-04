@@ -81,3 +81,21 @@ These are the seven default engines registered for `translate`. Four additional 
 The application does not perform speaker diarization inside a single mixed track. It relies on the recording having separate audio streams for the microphone and screen reader. It does not guarantee a correct transcript: ASR systems can share errors, synthetic speech can be difficult, and the energy detector can omit quiet speech. The comparison report is a measure of agreement unless a reference transcript is supplied. Always review important output against the recording.
 
 For a complete walkthrough, begin with [Installation](getting-started/installation.md).
+
+
+## Complete model and workflow references
+
+For a complete offline installation, prefetch every registered ASR model and the chosen fusion judge while online:
+
+```bash
+uv run translate --download-models --engines all --judge qwen
+```
+
+On AMD ROCm, prefix the command with `uv run --extra rocm`. At inference, keep the same engine and judge selection and add `--offline`. The default downloader selection is intentionally limited to the seven default engines; `--engines all` adds Distil-Whisper, Qwen3-ASR 0.6B, Moonshine Base and SenseVoice Small. See [Offline model setup](getting-started/offline-models.md).
+
+The complete reference set includes:
+
+- [Model-by-model descriptions and runtime map](guide/engines.md)
+- [End-to-end pipeline and artifact lifecycle](guide/pipeline.md)
+- [Fusion decision flow and audit trail](guide/fusion.md)
+- [Model, dependency and external-tool licenses](reference/licenses.md)

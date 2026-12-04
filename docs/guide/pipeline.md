@@ -128,3 +128,54 @@ You can select multiple stages, for example `--steps compare,fuse`. The order in
 ## Failure behavior and exit codes
 
 A failed engine is recorded and later engines continue unless `--stop-on-error` is set. During fusion, microphone and screen-reader tracks are handled independently: if one track fails, a successfully fused companion track is still written as a partial final transcript. `final/decisions.json` records `track_errors`; the recording still contributes a failure and the overall command exits non-zero. If neither track succeeds, the error is recorded and later recordings continue. A stage-level failure is included in the final summary. Exit code 0 means all requested stages reported success; 1 means one or more processing failures or no input media; 2 indicates a command-line or input-folder validation error. Partial outputs can remain after a failure and are useful for resuming or debugging.
+
+
+## Detailed execution and artifact lifecycle
+
+This expanded view separates orchestration from work performed by each stage. The orchestrator discovers inputs, resolves the requested stages, runs them in a stable order, and records failures without silently treating partial work as a complete success.
+
+```mermaid
+flowchart TD
+  A[translate DIR] --> B[Validate CLI options and input directory]
+  B --> C[Discover supported media non-recursively]
+  C --> D{Requested stages}
+  D -->|preprocess| E[Probe streams and track mapping]
+  E --> F[FFmpeg extract mic and screen-reader tracks]
+  F --> G[16 kHz mono WAV artifacts]
+  D -->|transcribe| H[Load selected engine registry entries]
+  G --> H
+  H --> I[Speech segmentation and chunk preparation]
+  I --> J[Launch one engine subprocess at a time]
+  J --> K[Engine-specific model loader and inference]
+  K --> L[Per-engine JSON, TXT and SRT]
+  L --> M[Compare stage]
+  M --> N{Reference transcript available?}
+  N -->|Yes| O[WER and CER against reference]
+  N -->|No| P[Inter-engine disagreement report]
+  O --> Q[compare.md and compare.json]
+  P --> Q
+  Q --> R[Fusion stage]
+  L --> R
+  R --> S[Independent mic and screen-reader fusion]
+  S --> T[Final labelled TXT, SRT and decisions.json]
+  T --> U[Completion markers and run summary]
+  J --> V{Engine failed?}
+  V -->|Yes| W[Record failure; continue unless stop-on-error]
+  W --> U
+  T --> X{One track failed?}
+  X -->|Yes| Y[Keep successful track; mark partial; non-zero exit]
+  X -->|No| U
+```
+
+### Stage-by-stage contract
+
+| Stage | Reads | Does | Writes / failure behavior |
+|---|---|---|---|
+| Discovery and validation | Input folder, CLI options | Validates paths and options; finds supported recordings | Invalid arguments/input return exit code 2 |
+| Preprocess | Source media and configured stream indices | Probes streams; extracts mic and screen-reader audio; optional remux | Reusable audio WAVs and media metadata |
+| Transcribe | WAVs, engine selection, model cache | Segments speech; runs each selected engine in its own subprocess | Engine-specific JSON/TXT/SRT; one engine failure is recorded and later engines continue unless stopped |
+| Compare | Engine outputs and optional reference text | Computes WER/CER with reference or disagreement without one | `compare.md` and `compare.json` |
+| Fuse | Per-engine word/timing outputs and judge configuration | Fuses each track independently and records each disagreement decision | Final TXT/SRT and `final/decisions.json`; successful companion track is retained if one track fails |
+| Resume | Existing completion markers and source metadata | Skips outputs that are current | Use `--force` after changing upstream inputs or processing behavior |
+
+The diagram is a control-flow overview, not a promise that every optional stage runs for every invocation. `--steps` can select stages; omitted stages do not get implicitly re-run. The orchestrator's stage order remains preprocess, transcribe, compare, fuse.

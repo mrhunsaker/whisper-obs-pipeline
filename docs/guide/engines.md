@@ -235,3 +235,56 @@ Use `--tag` when running more than one checkpoint through the same script, other
 ## The separate whisper.cpp workflow
 
 `scripts/whisperCPPPipeline.sh` is an independent Bash application using an installed whisper.cpp build. It is not run by `translate` and is not part of the Python engine registry. See [The whisper.cpp shell script](shell-script.md).
+
+
+## Model loading and runtime map
+
+The eleven registered ASR engines do not all share one inference stack. The following diagram maps each checkpoint family to its adapter and runtime. Model weights and runtime packages have separate licenses; see the [third-party license inventory](../reference/licenses.md).
+
+```mermaid
+flowchart TD
+  A[Engine registry and selected tags] --> B[Whisper family]
+  A --> C[Transformers speech models]
+  A --> D[ONNX adapters]
+  B --> B1[Whisper large-v3]
+  B --> B2[Distil-Whisper large-v3 optional]
+  B1 --> E[Transformers and PyTorch]
+  B2 --> E
+  C --> C1[Granite Speech 5.0 and 4.1]
+  C --> C2[Qwen3-ASR 1.7B and 0.6B optional]
+  C --> C3[Nemotron 3.5 ASR]
+  C --> C4[Kyutai STT]
+  C1 --> E
+  C2 --> E
+  C3 --> E
+  C4 --> E
+  D --> D1[Parakeet TDT]
+  D --> D2[Moonshine Base optional]
+  D --> D3[SenseVoice Small optional]
+  D1 --> F[onnx-asr and ONNX Runtime]
+  D2 --> G[sherpa-onnx]
+  D3 --> G
+  E --> H[GPU or CPU according to adapter support]
+  F --> I[CPU inference in this project]
+  G --> I
+  H --> J[Common per-engine transcript artifacts]
+  I --> J
+```
+
+### Registry inventory: role, checkpoint, runtime and device
+
+| Tag | Status | Checkpoint | Adapter/runtime | Device path in this project |
+|---|---|---|---|---|
+| `whisper` | Default | `openai/whisper-large-v3` | Transformers / PyTorch | CUDA, ROCm or CPU fallback |
+| `granite` | Default | `ibm-granite/granite-speech-5.0-2b` | Transformers / PyTorch | CUDA, ROCm or CPU fallback |
+| `granite41` | Default | `ibm-granite/granite-speech-4.1-2b` | Granite adapter / Transformers | CUDA, ROCm or CPU fallback |
+| `nemotron` | Default | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers RNNT | ROCm/CPU path; target inference not model-validated |
+| `qwen` | Default | `Qwen/Qwen3-ASR-1.7B-hf` | Native Transformers | PyTorch CUDA/ROCm/CPU; target GPU qualification documented separately |
+| `parakeet` | Default | `nvidia/parakeet-tdt-0.6b-v2` (onnx-asr model alias in CLI) | onnx-asr / ONNX Runtime | CPU only |
+| `kyutai` | Default | `kyutai/stt-2.6b-en-trfs` | Transformers / PyTorch | CUDA, ROCm or CPU fallback |
+| `distil` | Optional | `distil-whisper/distil-large-v3` | Transformers / PyTorch | CUDA, ROCm or CPU fallback |
+| `qwen06` | Optional | `Qwen/Qwen3-ASR-0.6B-hf` | Native Transformers | PyTorch CUDA/ROCm/CPU; target GPU qualification documented separately |
+| `moonshine` | Optional | `csukuangfj/sherpa-onnx-moonshine-base-en-int8` | sherpa-onnx | CPU only; English |
+| `sensevoice` | Optional | `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` | sherpa-onnx | CPU only; supported language set described above |
+
+The registry is the source of truth for supported engine tags. This table is a navigation summary: the preceding model sections remain authoritative for language coverage, chunking, decoding controls, prompt support, quantization, validation status and model-specific limitations. Do not infer runtime support from a model publisher's upstream capabilities; this table describes this repository's adapter.

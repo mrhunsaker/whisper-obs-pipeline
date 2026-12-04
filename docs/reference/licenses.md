@@ -132,3 +132,51 @@ When updating this page:
 - Verify the license file or model-card metadata at each model revision.
 - Re-run the SBOM/license scan for Linux CPU, Linux ROCm, and Windows/NVIDIA or CPU environments as applicable.
 - Record the audit date and any unresolved or custom terms.
+
+
+## License review workflow and release gates
+
+The inventory above is a source-based guide, not a substitute for checking the exact model revision, package artifact and native binary included in a release. Use this workflow whenever an engine, checkpoint, dependency, accelerator stack or distribution method changes.
+
+```mermaid
+flowchart TD
+  A[Change model, dependency or bundled tool] --> B[Identify exact package and model IDs]
+  B --> C[Resolve pinned versions and model revisions]
+  C --> D[Inspect upstream LICENSE, model card and terms]
+  D --> E{License and obligations clear?}
+  E -->|No| F[Flag unresolved terms; do not claim clearance]
+  E -->|Yes| G[Record license, attribution and notice obligations]
+  G --> H[Resolve lockfile for target environments]
+  H --> I[Generate SPDX or CycloneDX SBOM per platform]
+  I --> J[Inspect transitive packages and native libraries]
+  J --> K[Audit FFmpeg, CUDA/ROCm and other external binaries]
+  K --> L[Prepare notices and source offers where required]
+  L --> M[Release review and archive evidence]
+  F --> N[Escalate for legal review or replace component]
+  N --> M
+```
+
+### Release audit status and required evidence
+
+| Audit item | Current status in this repository | Required before redistribution |
+|---|---|---|
+| Active ASR checkpoints and fusion judges | Model IDs and published license descriptions inventoried above | Verify exact downloaded revisions and retain each upstream license/notice |
+| Model-specific custom terms | Nemotron OpenMDW-1.1 and SenseVoice FunASR terms called out | Review full terms; preserve applicable agreement, notices and attribution |
+| Direct Python dependencies | Direct dependency list inventoried | Confirm actual resolved versions and wheel license metadata |
+| Transitive/native dependencies | Not exhaustively audited | Generate SBOM from each actual target environment and inspect bundled libraries |
+| sherpa-onnx lock resolution | The committed lockfile must be checked against the current `pyproject.toml` before release | Run `uv lock` with the supported uv version; review lock diff and test install |
+| FFmpeg / GPU stack | External, build- and platform-dependent | Identify exact binaries, build flags, bundled codecs and vendor terms |
+| Project copyright notice | `LICENSE` contains a placeholder copyright holder | Replace only with the correct legal copyright holder after confirming ownership/contributor rights |
+
+### Reproducible audit sequence
+
+Run these commands in a clean checkout after installing the project's supported uv version:
+
+```bash
+uv lock
+uv sync
+# Repeat sync/audit for each supported target extra and platform.
+# Generate an SPDX or CycloneDX SBOM from the resolved environment.
+```
+
+Do not mark the lockfile or SBOM audit complete merely because `uv lock` succeeds. Review the dependency resolution, inspect platform-specific wheel contents, and retain the generated report with the release evidence. The project license cannot relicense model checkpoints or dependencies.

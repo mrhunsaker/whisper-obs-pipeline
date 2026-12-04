@@ -160,3 +160,43 @@ A defensive boundary check also protects surface-form selection: if an alignment
 - The judge's probability is a model score over option letters, not a calibrated probability that the selected words are objectively correct.
 - Final timestamps are inherited from one engine; they are not word-level forced alignment.
 - Track bleed or incorrect stream mapping undermines the premise that microphone and screen-reader tracks are independent.
+
+
+## Decision flow: from aligned words to an auditable final transcript
+
+Each track is fused independently. The pipeline first aligns candidate transcripts, then groups disagreements into regions so that a vote is cast over a coherent phrase rather than treating every token as an unrelated ballot.
+
+```mermaid
+flowchart TD
+  A[Load successful engine transcript JSON] --> B[Separate microphone and screen-reader tracks]
+  B --> C[Normalize tokens and select medoid pivot]
+  C --> D[Align donor transcripts to pivot words]
+  D --> E[Build contiguous disagreement regions]
+  E --> F[Collect candidate readings and one vote per engine]
+  F --> G{Any strict majority?}
+  G -->|Yes| H[Select majority candidate]
+  G -->|No| I{LLM judge enabled and available?}
+  I -->|Yes| J[Constrained judge scores candidate options]
+  J --> K{Best score meets min confidence?}
+  K -->|Yes| L[Select highest-scoring existing candidate]
+  K -->|No| M[Fallback to plurality then engine priority]
+  I -->|No| M
+  H --> N[Restore selected surface forms and timing]
+  L --> N
+  M --> N
+  N --> O[Record candidate votes, scores and decision]
+  O --> P[Merge labelled tracks into TXT and SRT]
+  P --> Q[Write decisions.json and completion metadata]
+  Q --> R{Track error?}
+  R -->|Yes| S[Retain successful companion track and mark partial]
+  R -->|No| T[Complete final output]
+```
+
+### What each decision branch means
+
+1. **Strict majority:** a candidate must receive more than half of the available engine votes for that region. A plurality alone is not a strict majority.
+2. **LLM adjudication:** when enabled and required, the judge receives the existing candidate options and selects among them. It is not permitted to invent replacement transcript text.
+3. **Confidence fallback:** if the judge cannot produce an acceptable selection or its best option falls below `--min-conf`, the configured fallback uses plurality and then engine priority.
+4. **Audit record:** the decision output retains the region, candidate readings, votes, judge result where applicable, and the selected reading. Review this record when investigating surprising final text.
+
+The judge model is not an ASR engine and is downloaded separately. The default Granite 4.0 micro judge and `--judge qwen` (Qwen3-1.7B) are distinct from Granite Speech and Qwen3-ASR checkpoints. Prefetch the exact judge selected for offline fusion.
