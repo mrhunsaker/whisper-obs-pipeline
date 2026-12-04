@@ -22,6 +22,8 @@ demo/
   qwen/                           same four output types
   qwen06/                         optional compact Qwen3-ASR 0.6B
   distil/                         optional Distil-Whisper
+  moonshine/                      optional CPU-only Moonshine
+  sensevoice/                     optional CPU-only SenseVoice
   granite/
   granite41/
   parakeet/
@@ -36,7 +38,7 @@ demo/
   compare.json                   machine-readable comparison report
 ```
 
-Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command registers ten ASR engines: eight default engines and two optional engines (`distil` and `qwen06`). The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
+Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command registers eleven ASR engines: seven default engines and four optional engines (`distil`, `qwen06`, `moonshine` and `sensevoice`). The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
 
 ## Final deliverables
 
