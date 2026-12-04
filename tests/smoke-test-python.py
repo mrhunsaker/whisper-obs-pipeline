@@ -393,7 +393,7 @@ with tempfile.TemporaryDirectory() as td:
     ALL_FLAGS = ["--language", "en", "--temperature", "0.3", "--beam-size", "4", "--prompt", "NVDA, JAWS",
                  "--max-new-tokens", "200", "--threads", "6", "--seed", "7", "--no-speech-threshold", "0.5",
                  "--logprob-threshold", "-1.0", "--compression-ratio-threshold", "2.4"]
-    for modname in ("qwen_pipeline", "sensevoice_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "qwen06_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
+    for modname in ("qwen_pipeline", "sensevoice_pipeline", "moonshine_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "qwen06_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
         mod = importlib.import_module(modname)
         ns = common.build_parser(mod.SPEC).parse_args([str(folder), *ALL_FLAGS])
         check(ns.temperature == 0.3 and ns.beam_size == 4 and ns.prompt == "NVDA, JAWS" and ns.threads == 6
