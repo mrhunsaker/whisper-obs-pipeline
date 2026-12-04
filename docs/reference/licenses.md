@@ -15,7 +15,7 @@ Third-party components keep their own licenses. Changing the license on this rep
 
 ## 2. Model checkpoints used by the Python pipeline
 
-The model identifiers below are taken from `scripts/engines.py`, `scripts/download_models.py`, and `scripts/fuse_transcripts.py`. Seven ASR engines are enabled by default; Distil-Whisper is registered but optional. The fusion judge is a separate model from the ASR engines.
+The model identifiers below are taken from `scripts/engines.py`, `scripts/download_models.py`, and `scripts/fuse_transcripts.py`. Eight ASR engines are enabled by default; Distil-Whisper is registered but optional. The fusion judge is a separate model from the ASR engines.
 
 | Component / model ID | Pipeline role | Published license | Notes |
 |---|---|---|---|
@@ -25,7 +25,7 @@ The model identifiers below are taken from `scripts/engines.py`, `scripts/downlo
 | [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | Default ASR engine; loaded via `onnx-asr` | Creative Commons Attribution 4.0 International (CC BY 4.0) | Attribution is required when exercising rights under this license. The model is downloaded/loaded separately from the Python package license. |
 | [Kyutai STT 2.6B Transformers checkpoint](https://huggingface.co/kyutai/stt-2.6b-en-trfs) | Default ASR engine | CC BY 4.0 | The model card states the model weights are CC BY 4.0. |
 | [FunAudioLLM Fun-ASR-Nano-2512-hf](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512-hf) | Default ASR engine | Apache License 2.0 | The pipeline pins the model repository to a specific revision; keep the model card and revision with any distribution record. |
-| [NVIDIA Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | Default ASR engine | Open Model, Data & Weights License Agreement v1.1 (OpenMDW-1.1) | This is a custom model license, not Apache/MIT. Review the full agreement. If distributing model materials, it requires retaining a copy of the agreement and applicable origin/copyright notices. The agreement also contains a patent/copyright litigation termination clause. |
+| [NVIDIA Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | Default ASR engine | Open Model, Data & Weights License Agreement v1.1 (OpenMDW-1.1) | This is a custom model license, not Apache/MIT. Review the full agreement. If distributing model materials, it requires retaining a copy of the agreement and applicable origin/copyright notices. The agreement also contains a patent/copyright litigation termination clause. |\n| [Qwen3-ASR-1.7B-hf](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) | Default ASR engine | Apache License 2.0 | Native Transformers checkpoint; model repository metadata identifies Apache-2.0. |
 | [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) | Optional ASR engine (`--engines all`) | MIT | The model card says Distil-Whisper inherits the MIT license from OpenAI Whisper. Its model card also identifies training datasets with separate terms; those dataset licenses do not become a general license to redistribute the datasets themselves. |
 | [IBM Granite 4.0 micro](https://huggingface.co/ibm-granite/granite-4.0-micro) | Default LLM fusion judge | Apache License 2.0 | This is the default judge, not the Granite Speech ASR checkpoint. |
 | [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) | Optional LLM fusion judge (`--judge qwen`) | Apache License 2.0 | Separate from the ASR engine registry. |
@@ -101,7 +101,7 @@ Documentation build dependencies are declared separately in `docs/requirements.t
 
 ## 6. Inactive, legacy, and research-only code
 
-- `scripts/qwen_pipeline.py` is present in the repository but Qwen ASR is not registered in `scripts/engines.py` and its `qwen-asr` package is not declared in the current `pyproject.toml`. It is not part of the supported active engine set in this inventory. Re-check its code and model license before reactivating it.
+- Qwen3-ASR is active through `scripts/qwen_pipeline.py` and the native Transformers API. The legacy `qwen-asr` package is not installed; the selected HF checkpoint is listed in the model inventory above.
 - `docs/guide/future-engines.md` describes candidate models for future evaluation. A candidate's license is not a license for the active pipeline; review the exact model repository before adding it.
 - The original whisper.cpp script is an optional independent workflow and is not covered by the Python `translate --download-models` command.
 
