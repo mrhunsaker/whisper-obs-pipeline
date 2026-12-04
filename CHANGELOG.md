@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The default `translate` engine set is eight core models. `--engines all` includes optional Distil-Whisper; `--engines distil` runs Distil by itself. The legacy Qwen wrapper remains on disk but is no longer registered or installed as a dependency.
+- The default `translate` engine set includes eight core models, including native Qwen3-ASR. `--engines all` includes optional Distil-Whisper; `--engines distil` runs Distil by itself. Qwen ASR uses the native Transformers implementation, not the legacy `qwen-asr` wrapper.
 - ASR engines run sequentially in separate subprocesses so each can release GPU memory before the next model loads.
 - Outputs are stored under `<recording>/<engine>/`, with extracted audio under `<recording>/audio/`; final TXT/SRT deliverables sit beside the source recording.
 - The original whisper.cpp Bash pipeline remains a separate standalone application and is not part of the Python `translate` registry.
