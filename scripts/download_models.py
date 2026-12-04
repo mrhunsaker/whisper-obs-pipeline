@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pre-download the ASR checkpoints and fusion judge used by this project.
 
-The Hugging Face cache is shared by Transformers and ONNX-ASR. Set HF_HOME before
-importing either library so the cache can live on a large data drive.
+The Hugging Face cache is shared by Transformers, ONNX-ASR and sherpa-onnx model snapshots. Set HF_HOME before
+importing any model loader so the cache can live on a large data drive.
 """
 from __future__ import annotations
 
