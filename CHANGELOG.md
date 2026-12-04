@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Qwen3-ASR loading uses PyTorch SDPA, BF16 on GPU, no remote code, no FlashAttention dependency, and `local_files_only=True` for processor/model loading in offline mode; AMD ROCm remains configured but real RX 7700S inference is not yet validated.
+- `run_all.py` now forwards `--offline` and `--model-cache` to each engine subprocess, making cache selection and local-only loading explicit for Qwen, Moonshine and SenseVoice.
 - Fusion now isolates microphone and screen-reader track failures. A successful companion track is retained as a partial final, `track_errors` is recorded in `final/decisions.json`, later recordings continue, and the overall command still returns a failure status.
 - The default `translate` engine set includes seven core models, including native Qwen3-ASR. `--engines all` includes four optional engines: Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice. Qwen ASR uses the native Transformers implementation, not the legacy `qwen-asr` wrapper.
 - ASR engines run sequentially in separate subprocesses so each can release GPU memory before the next model loads.
