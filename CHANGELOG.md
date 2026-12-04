@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Native Transformers Qwen3-ASR 1.7B (`Qwen/Qwen3-ASR-1.7B-hf`) as a default ASR engine; uses Transformers 5.13+ APIs without the legacy `qwen-asr` dependency.
 - Native Windows support for the Python `translate` application, with NVIDIA CUDA or CPU execution; Linux retains NVIDIA CUDA, AMD ROCm and CPU options.
 
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
