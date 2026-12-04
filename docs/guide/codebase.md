@@ -16,7 +16,7 @@ flowchart TD
   D --> E[Per-engine transcript JSON]
   E --> F[compare_models.py]
   F --> G[Comparison reports]
-  E --> H[fuse_transcripts.py]
+  G --> H[fuse_transcripts.py]
   H --> I[Final TXT/SRT and decisions.json]
 ```
 
