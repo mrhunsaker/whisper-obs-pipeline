@@ -10,7 +10,7 @@ Different model families make different mistakes. Independent outputs provide ca
 
 ## Which models are actually run?
 
-The Python registry contains eight tags: `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron` and optional `distil`. The first seven are the default set. Distil-Whisper large-v3 is English-only, accepts Whisper's dictionary prompt, and is excluded from the default set because it is derived from the same Whisper model family. Use `--engines distil` to run it alone or `--engines all` to run all eight. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
+The Python registry contains nine tags: `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr`, `nemotron`, `qwen` and optional `distil`. The first eight are the default set. Distil-Whisper large-v3 is English-only, accepts Whisper's dictionary prompt, and is excluded from the default set because it is derived from the same Whisper model family. Use `--engines distil` to run it alone or `--engines all` to run all nine. See [Speech engines](../guide/engines.md) for model IDs, runtimes, prompt support and compatibility.
 
 The original whisper.cpp Bash pipeline is a separate application, not an ASR engine in the Python registry.
 
@@ -20,11 +20,11 @@ No. Use `--engines granite41,parakeet` to select a subset, or `--skip-engines wh
 
 ## Which engines accept the dictionary?
 
-The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper and Granite. Whisper-family models receive initial-prompt token IDs; Granite receives a keyword list. Parakeet and Kyutai do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
+The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen, Fun-ASR and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives free-form context; Fun-ASR receives prompt text and keywords; Granite receives a keyword list. Parakeet, Kyutai and Nemotron do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
 
 ## Why are some promising models not included?
 
-The shared environment pins `transformers==4.57.6`. Some newer models require Transformers 5.x, and installing them into the same environment would break the pinned model stack. Fun-ASR-Nano has a particularly attractive native `keywords` input, but its official Transformers export currently documents 5.17.0. Nemotron 3.5 ASR also requires 5.x. VibeVoice-ASR is excluded for the 8 GB GPU target: its published BF16 checkpoint is about 16.7 GB before runtime overhead. See [Other candidates evaluated](../guide/engines.md#other-candidates-evaluated).
+The shared environment requires `transformers>=5.17.0`. Qwen3-ASR is now supported natively by Transformers from 5.13.0, so it no longer needs the incompatible `qwen-asr` wrapper. Fun-ASR-Nano documents 5.17.0, and Nemotron 3.5 ASR documents 5.13.0. VibeVoice-ASR is excluded for the 8 GB GPU target: its published BF16 checkpoint is about 16.7 GB before runtime overhead. See [Other candidates evaluated](../guide/engines.md#other-candidates-evaluated).
 
 ## Does the program send audio or transcripts to a service?
 
