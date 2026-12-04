@@ -4,14 +4,14 @@ This guide prepares the Python transcription pipeline to run without network acc
 
 ## What is cached
 
-The project uses the Hugging Face cache for Transformers models and supporting files. Parakeet is different: it is loaded through `onnx-asr`, which downloads its ONNX assets into the shared Hugging Face cache layout. The `translate --download-models` command handles both paths.
+The project uses the Hugging Face cache for Transformers models and supporting files. Parakeet is loaded through `onnx-asr`; Moonshine and SenseVoice use `sherpa-onnx` with quantized ONNX files fetched from Hugging Face. All three ONNX paths use the same Hugging Face cache root, and the `translate --download-models` command handles them.
 
 The default prefetch includes:
 
-- Eight default ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano, Nemotron and native Qwen3-ASR.
+- Seven default ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Nemotron and native Qwen3-ASR.
 - The default Granite 4.0 micro fusion judge.
 
-Distil-Whisper and Qwen3-ASR 0.6B are registered but optional. Use `--engines all` to include both, or select `--engines qwen06` for the compact Qwen model alone. The fusion judge is independent of the ASR engine selection and is included unless you request `--no-llm`.
+Distil-Whisper, Qwen3-ASR 0.6B, Moonshine Base and SenseVoice Small are registered but optional. Use `--engines all` to include all four, or select an individual tag such as `--engines moonshine` or `--engines sensevoice`. The fusion judge is independent of the ASR engine selection and is included unless you request `--no-llm`.
 
 ## 1. Install the environment while online
 
@@ -27,25 +27,28 @@ Choose the appropriate PyTorch wheel source for your machine as described in [In
 
 ## 2. Prefetch the models you will use
 
-For the standard eight-engine workflow and default fusion judge:
+For the standard seven-engine workflow and default fusion judge:
 
 ```bash
 uv run --extra rocm translate --download-models
 ```
 
-To include optional Distil-Whisper and Qwen3-ASR 0.6B, and use Qwen3-1.7B as the fusion judge:
+To include all optional engines, including the CPU-only Moonshine and SenseVoice models, and use Qwen3-1.7B as the fusion judge:
 
 ```bash
 uv run --extra rocm translate --download-models --engines all --judge qwen
 
 # Compact Qwen3-ASR 0.6B only, no fusion judge
 uv run --extra rocm translate --download-models --engines qwen06 --no-judge
+
+# CPU-only mobile-oriented models, no fusion judge
+uv run --extra rocm translate --download-models --engines moonshine,sensevoice --no-judge
 ```
 
 To fetch only a subset, including the compact Qwen variant when desired:
 
 ```bash
-uv run --extra rocm translate --download-models --engines whisper,granite,parakeet,qwen,qwen06 --judge granite
+uv run --extra rocm translate --download-models --engines whisper,granite,parakeet,qwen,qwen06,moonshine,sensevoice --judge granite
 ```
 
 If you will fuse by voting only, omit the judge:
@@ -102,7 +105,7 @@ uv run --extra rocm translate ~/Videos/recordings --offline
 uv run --no-sync translate ~/Videos/recordings --offline
 ```
 
-The Qwen3-ASR 1.7B snapshot is included in the default prefetch. Qwen3-ASR 0.6B is optional; include it with `--engines qwen06` or `--engines all`. Each snapshot contains its model weights, processor, tokenizer and configuration files. At inference, both Qwen variants pass `local_files_only=True` when `--offline` is set. Its GPU path uses PyTorch ROCm/HIP with bfloat16 weights and PyTorch SDPA attention; it does not require FlashAttention or a CUDA-only extension. Actual RX 7700S inference still needs validation on the target machine.
+The Qwen3-ASR 1.7B snapshot is included in the default prefetch. Qwen3-ASR 0.6B is optional; include it with `--engines qwen06` or `--engines all`. Each snapshot contains its model weights, processor, tokenizer and configuration files. At inference, both Qwen variants pass `local_files_only=True` when `--offline` is set. Moonshine and SenseVoice use `snapshot_download(local_files_only=True)` and require only their preselected int8 ONNX files and token tables; SenseVoice does not download the full-precision model. Its GPU path uses PyTorch ROCm/HIP with bfloat16 weights and PyTorch SDPA attention; it does not require FlashAttention or a CUDA-only extension. Actual RX 7700S inference still needs validation on the target machine.
 
 Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. A missing model, tokenizer or processor file causes a load error; the application does not silently switch back to downloading.
 
@@ -110,8 +113,8 @@ Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_
 
 | Prefetch command | Inference requirement |
 |---|---|
-| `--engines default` (default) | Run the default eight ASR engines |
-| `--engines all` | Run all ten registered engines, including Distil-Whisper and Qwen3-ASR 0.6B |
+| `--engines default` (default) | Run the default seven ASR engines |
+| `--engines all` | Run all eleven registered engines, including the four optional engines |
 | `--engines whisper,granite,parakeet` | Run only the selected ASR engines |
 | `--judge granite` (default) | Use `--judge granite` or the default judge |
 | `--judge qwen` | Use `--judge qwen` |
