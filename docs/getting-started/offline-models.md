@@ -130,3 +130,53 @@ If the ASR models load but fusion fails offline, the fusion judge is likely miss
 - The cache can be large. Check available disk space before prefetching all engines and a fusion judge.
 
 See [Configuration and environment](../reference/configuration.md#model-cache-and-offline-operation) for cache variables and [Troubleshooting](../help/troubleshooting.md#model-cache-and-offline-mode) for common offline errors.
+
+
+## Download and offline execution flow
+
+The downloader selects the engine registry entries first, then handles each model through its own loader/download mechanism. Hugging Face Transformers checkpoints use snapshot files (weights plus configuration, tokenizer and processor assets); the ONNX adapters fetch the ONNX model and token assets required by their runtime. All three ONNX engine paths use the configured Hugging Face cache root, although Parakeet uses `onnx-asr` and Moonshine/SenseVoice use `sherpa-onnx`.
+
+```mermaid
+flowchart TD
+  A[Install Python environment and FFmpeg online] --> B[Choose engine selection]
+  B --> C{Selection}
+  C -->|Default| D[Seven default ASR engines]
+  C -->|all| E[All eleven ASR engines]
+  C -->|Explicit tags| F[Only selected engines]
+  D --> G[Resolve fusion judge]
+  E --> G
+  F --> G
+  G --> H{Judge selection}
+  H -->|Granite default| I[Granite 4.0 micro checkpoint]
+  H -->|Qwen| J[Qwen3-1.7B checkpoint]
+  H -->|No judge| K[No LLM model required]
+  I --> L[Download model assets]
+  J --> L
+  K --> L
+  L --> M[Transformers snapshots in HF cache]
+  L --> N[Parakeet ONNX and tokens via onnx-asr]
+  L --> O[Moonshine and SenseVoice ONNX and tokens via sherpa-onnx]
+  M --> P[Report cached or failed assets]
+  N --> P
+  O --> P
+  P --> Q{Every requested asset succeeded?}
+  Q -->|No| R[Remain online; fix error and rerun]
+  Q -->|Yes| S[Disconnect network]
+  S --> T[Run same engines and judge with --offline]
+  T --> U[Load local cache only]
+  U --> V[Per-engine transcripts and fusion outputs]
+```
+
+## Model selection matrix for prefetch
+
+| Selection | ASR checkpoints fetched | Fusion checkpoint |
+|---|---|---|
+| Default command | Seven default engines | Granite 4.0 micro default judge |
+| `--engines all` | All eleven registered engines | Default judge unless overridden |
+| `--engines all --judge qwen` | All eleven registered engines | Qwen3-1.7B |
+| `--engines moonshine,sensevoice --no-judge` | The two selected CPU ONNX engines | None |
+| `--engines qwen06 --no-judge` | Qwen3-ASR 0.6B only | None |
+
+The selection used at inference must match what was prefetched. In particular, `--judge qwen` is independent of the `qwen` ASR engine. It selects a different checkpoint for fusion. If you change the judge, prefetch that judge while online before running offline.
+
+For AMD ROCm, keep `--extra rocm` on the commands or use `--no-sync` after syncing the ROCm environment. For Windows/NVIDIA/CPU installations, use the matching environment setup and omit the ROCm extra. The model downloader does not make a missing Python package, FFmpeg executable, GPU driver, CUDA/ROCm runtime, or whisper.cpp model available offline.
