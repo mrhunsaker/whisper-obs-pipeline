@@ -361,6 +361,9 @@ with tempfile.TemporaryDirectory() as td:
     check("whispercpp" not in engines.ALL_TAGS, "run_all registry excludes the shell-based whisper.cpp engine")
     check("qwen" in engines.DEFAULT_TAGS and engines.ENGINES["qwen"].script == "qwen_pipeline.py",
           "native Qwen3-ASR is registered as a default engine")
+    check("qwen06" in engines.ALL_TAGS and "qwen06" not in engines.DEFAULT_TAGS
+          and engines.ENGINES["qwen06"].script == "qwen06_pipeline.py",
+          "Qwen3-ASR 0.6B is registered as an optional engine")
     check(all(tag in engines.DEFAULT_TAGS for tag in ("funasr", "nemotron"))
           and "vibevoice" not in engines.ALL_TAGS
           and not (HERE / "scripts" / "vibevoice_pipeline.py").exists(),
@@ -388,7 +391,7 @@ with tempfile.TemporaryDirectory() as td:
     ALL_FLAGS = ["--language", "en", "--temperature", "0.3", "--beam-size", "4", "--prompt", "NVDA, JAWS",
                  "--max-new-tokens", "200", "--threads", "6", "--seed", "7", "--no-speech-threshold", "0.5",
                  "--logprob-threshold", "-1.0", "--compression-ratio-threshold", "2.4"]
-    for modname in ("qwen_pipeline", "funasr_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
+    for modname in ("qwen_pipeline", "funasr_pipeline", "nemotron_pipeline", "canary_pipeline", "granite_pipeline", "whisper_pipeline", "distil_pipeline", "qwen06_pipeline", "parakeet_pipeline", "kyutai_pipeline"):
         mod = importlib.import_module(modname)
         ns = common.build_parser(mod.SPEC).parse_args([str(folder), *ALL_FLAGS])
         check(ns.temperature == 0.3 and ns.beam_size == 4 and ns.prompt == "NVDA, JAWS" and ns.threads == 6
@@ -399,6 +402,10 @@ with tempfile.TemporaryDirectory() as td:
     qw = importlib.import_module("qwen_pipeline")
     check(qw.SPEC.default_model_id == "Qwen/Qwen3-ASR-1.7B-hf" and "prompt" in qw.SPEC.supports,
           "qwen: uses the native Transformers checkpoint and context input")
+    qw06 = importlib.import_module("qwen06_pipeline")
+    check(qw06.SPEC.default_model_id == "Qwen/Qwen3-ASR-0.6B-hf"
+          and qw06.SPEC.supports == qw.SPEC.supports,
+          "qwen06: uses the native 0.6B checkpoint and shared Qwen adapter options")
     qwen_load = qw.model_load_kwargs("bf16", _ap.Namespace(offline=True))
     check(qwen_load == {"dtype": "bf16", "attn_implementation": "sdpa",
                         "trust_remote_code": False, "token": False,
@@ -591,6 +598,9 @@ with tempfile.TemporaryDirectory() as td:
     check(download_models.engine_model_id("qwen", engines.ENGINES["qwen"])
           == "Qwen/Qwen3-ASR-1.7B-hf",
           "model downloader prefetches the native Qwen3-ASR checkpoint for offline use")
+    check(download_models.engine_model_id("qwen06", engines.ENGINES["qwen06"])
+          == "Qwen/Qwen3-ASR-0.6B-hf",
+          "model downloader prefetches optional Qwen3-ASR 0.6B for offline use")
     fusion_cache = fuse.build_parser().parse_args(
         [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
     check(fusion_cache.offline and fusion_cache.model_cache == tmp / "model-cache",
