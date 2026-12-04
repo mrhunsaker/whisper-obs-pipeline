@@ -10,7 +10,7 @@
 [![Contributors](https://img.shields.io/github/contributors/mrhunsaker/whisper-obs-pipeline)](https://github.com/mrhunsaker/whisper-obs-pipeline/graphs/contributors)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper, and combines their readings into one time-ordered labelled transcript and SRT caption file.
+A local transcription pipeline for software demonstrations recorded with a microphone and a screen reader (such as NVDA) on separate OBS audio streams. It transcribes each source independently, compares eight default speech-recognition engines, with optional Distil-Whisper and Qwen3-ASR 0.6B, and combines their readings into one time-ordered labelled transcript and SRT caption file.
 
 ```text
 [MRH] Okay, I'm opening the worksheet now.
@@ -70,7 +70,7 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `granite` | `ibm-granite/granite-speech-5.0-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Transformers 5.17+ | CPU supported; ROCm not validated |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Transformers 5.13+ | ROCm/CPU not model-tested |
-| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | PyTorch ROCm/HIP + BF16 + SDPA; target GPU run not yet validated |
+| `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Transformers 5.13+ (native) | PyTorch ROCm/HIP + BF16 + SDPA; target GPU run not yet validated |\n| `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Transformers 5.13+ (native) | Same ROCm/HIP + BF16 + SDPA path; target GPU run not yet validated |
 | `granite41` | `ibm-granite/granite-speech-4.1-2b` | Transformers | CUDA/ROCm GPU, CPU fallback |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | ONNX Runtime | CPU only |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Transformers + PyTorch | CUDA/ROCm GPU, CPU fallback |
@@ -86,7 +86,7 @@ uv run --extra rocm translate --download-models
 uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
-The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
+The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and Qwen3-ASR 0.6B, and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
 
 ```bash
 uv run --extra rocm translate --download-models --model-cache /data/wop-models
@@ -102,8 +102,8 @@ uv run --extra rocm translate --download-models                        # pre-dow
 uv run --extra rocm translate DIR --offline                            # run using cached models only
 uv run --extra rocm translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
 uv run --extra rocm translate DIR                         # all stages and eight default engines
-uv run --extra rocm translate DIR --engines distil                     # optional Distil-Whisper only
-uv run --extra rocm translate DIR --engines all                        # all nine registered engines
+uv run --extra rocm translate DIR --engines distil                     # optional Distil-Whisper only\nuv run --extra rocm translate DIR --engines qwen06                    # optional compact Qwen3-ASR
+uv run --extra rocm translate DIR --engines all                        # all ten registered engines
 uv run --extra rocm translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run --extra rocm translate DIR --skip-engines whisper               # omit one engine
 uv run --extra rocm translate DIR --steps preprocess                   # split tracks only
@@ -129,7 +129,7 @@ demo.final.srt           matching timed captions
 demo/
   audio/mic.wav          16 kHz mono microphone
   audio/nvda.wav         16 kHz mono screen reader
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/ [optional: distil/]
+  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/ [optional: distil/, qwen06/]
                          per-engine JSON, merged TXT and SRT
   final/                 fused per-track JSON and decisions.json
   compare.md              human-readable comparison
@@ -146,7 +146,7 @@ Fusion cannot detect errors shared by every engine. Two engines produce ties on 
 
 ## Dictionary support
 
-Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), Granite Speech (keyword list). Qwen receives the terms as free-form vocabulary context; Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
+Put one vocabulary term per line in the repository-root `.dictionary` file. The default pipeline converts it to a comma-separated prompt for Whisper (`prompt_ids`), Distil-Whisper, Fun-ASR (free-form `prompt` plus native `keywords` list), Granite Speech (keyword list). Qwen 1.7B and 0.6B receive the terms as free-form vocabulary context; Parakeet, Kyutai and Nemotron skip the dictionary. Use `--prompt "NVDA, JAWS, ARIA"` to override the file for one run. Whisper-family prompts are capped at 224 tokens; long dictionaries are truncated, so put the most important terms first. A prompt biases spelling; it does not guarantee recognition.
 
 ## AMD GPU and tests
 
@@ -165,7 +165,7 @@ They exercise orchestration and output behavior with synthetic media and stubs, 
 
 - [Installation](docs/getting-started/installation.md) · [Quick start](docs/getting-started/quickstart.md)
 - [Pipeline internals](docs/guide/pipeline.md) · [Codebase tour](docs/guide/codebase.md)
-- [Model-by-model guide](docs/guide/engines.md) · [Future ASR candidates (Voxtral)](docs/guide/future-engines.md) · [Fusion algorithm](docs/guide/fusion.md)
+- [Model-by-model guide](docs/guide/engines.md) · [Future ASR candidates (VibeVoice and Voxtral)](docs/guide/future-engines.md) · [Fusion algorithm](docs/guide/fusion.md)
 - [Comparison](docs/guide/comparing.md) · [Output files](docs/guide/outputs.md)
 - [Configuration](docs/reference/configuration.md) · [Troubleshooting](docs/help/troubleshooting.md)
 
