@@ -63,6 +63,9 @@ uv run translate --download-models --engines all --judge qwen
 
 # Compact Qwen3-ASR 0.6B only, without a fusion judge
 uv run translate --download-models --engines qwen06 --no-judge
+
+# CPU-only mobile/edge models only, without a fusion judge
+uv run translate --download-models --engines moonshine,sensevoice --no-judge
 ```
 
 After the downloads complete, disconnect from the network and run:
