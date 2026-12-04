@@ -82,7 +82,7 @@ def infer(bundle, wav, device, args):
                 return model.generate(**inputs, max_new_tokens=max_new_tokens, **options)
 
         output_ids = common.with_decode_fallback(
-            "qwen",
+            getattr(args, "_engine_key", "qwen"),
             lambda: generate(common.gen_kwargs(args)),
             lambda: generate({}),
         )
