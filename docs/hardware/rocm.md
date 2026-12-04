@@ -6,7 +6,7 @@ This project can use an AMD GPU through a ROCm-enabled PyTorch installation. CPU
 
 | Engine | GPU? | How |
 |---|---|---|
-| `whisper`, `granite`, `granite41`, `kyutai` | Yes | PyTorch ROCm build |
+| `whisper`, `granite`, `granite41`, `kyutai`, `qwen`, `qwen06`, `distil` | Yes | PyTorch ROCm build; Qwen uses BF16 + SDPA |
 | The fusion model (Qwen3 / Granite) | Yes | PyTorch ROCm build |
 | `parakeet` | No | ONNX Runtime on the CPU; no ROCm execution provider is installed |
 
@@ -101,7 +101,7 @@ This sets `HSA_OVERRIDE_GFX_VERSION=11.0.0`. It is a workaround: confirm your ar
 
 ## Memory
 
-An 8 GB GPU runs one of these models at a time but not several. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision footprints (parameters times two bytes, so rough):
+An 8 GB GPU runs one model at a time, not several. The figures below are rough parameter-based estimates, not measured peak VRAM. Qwen3-ASR 0.6B has about 1.2 GB of BF16 weights (the published checkpoint is about 1.56 GB on disk), but activations, processor buffers and framework allocations increase peak use. It is a more plausible 8 GB candidate than Qwen3-ASR 1.7B, but actual RX 7700S peak VRAM and inference remain unvalidated. Models in [Future ASR candidates](../guide/future-engines.md) exceed the current 8 GB target. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision footprints (parameters times two bytes, so rough):
 
 | Model | Approximate GPU memory |
 |---|---|
