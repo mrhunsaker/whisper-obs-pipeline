@@ -594,6 +594,11 @@ with tempfile.TemporaryDirectory() as td:
         [str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
     check(direct_args.offline and direct_args.model_cache == tmp / "model-cache",
           "direct engine wrappers expose offline and cache options")
+    offline_args = pa.parse_args([str(folder), "--offline", "--model-cache", str(tmp / "model-cache")])
+    offline_cmd = run_all.python_engine_cmd(engines.ENGINES["sensevoice"], offline_args)
+    check("--offline" in offline_cmd and "--model-cache" in offline_cmd
+          and offline_cmd[offline_cmd.index("--model-cache") + 1] == str((tmp / "model-cache").resolve()),
+          "run_all forwards strict offline and cache settings to CPU ONNX engine subprocesses")
     dl_args = download_models.parse_args(["--engines", "all", "--judge", "qwen"])
     check(dl_args.engines == "all" and download_models.JUDGES["qwen"] == "Qwen/Qwen3-1.7B",
           "model downloader resolves the Qwen fusion-judge alias")
