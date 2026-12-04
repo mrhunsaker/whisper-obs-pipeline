@@ -38,7 +38,7 @@ uv run translate DIR --steps preprocess
 
 The orchestrator gets engine definitions from `scripts/engines.py`. The seven default registered tags are `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `nemotron` and `qwen`. Optional tags are `distil`, `qwen06`, `moonshine` and `sensevoice`. Distil and Qwen 0.6B are related to default model families; Moonshine and SenseVoice are CPU-only mobile/edge ONNX models.
 
-Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/funasr/`.
+Each is launched as a separate Python process. This keeps model dependencies isolated at process level and avoids retaining every model's weights on the GPU. A single engine processes both WAV tracks for each recording and writes results into its own directory, such as `<name>/whisper/` or `<name>/sensevoice/`.
 
 The wrappers share `scripts/common.py`:
 
