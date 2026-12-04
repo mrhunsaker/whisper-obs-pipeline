@@ -11,7 +11,7 @@ This project is designed for software demonstrations in which a person speaks wh
 [MRH] I will change the first option.
 ```
 
-The Python application registers eleven speech-recognition engines: seven core engines run by default, with optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice available. These optional models are closely related to default Whisper and Qwen checkpoints and are excluded from default fusion votes. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
+The Python application registers eleven speech-recognition engines: seven core engines run by default, with optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice available. Distil-Whisper and Qwen3-ASR 0.6B are related to default Whisper and Qwen checkpoints and are excluded from default fusion votes; Moonshine and SenseVoice are optional CPU-only ONNX models for edge/mobile-style inference. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
 ## Start here
 
@@ -41,7 +41,6 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 |---|---|---|---|
 | `whisper` | OpenAI Whisper large-v3 | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `granite` | IBM Granite Speech 5.0 2B | Transformers | ROCm GPU, CPU fallback |
-| `funasr` | Fun-ASR-Nano 0.8B | Transformers 5.17+ | GPU not validated; CPU fallback |
 | `nemotron` | NVIDIA Nemotron 3.5 ASR 0.6B | Transformers 5.13+ | ROCm/CPU (not model-tested) |
 | `qwen` | Qwen3-ASR 1.7B HF | Transformers 5.13+ (native) | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated |
 | `qwen06` (optional) | Qwen3-ASR 0.6B HF | Transformers 5.13+ (native) | Same ROCm/HIP + BF16 + SDPA path; target unvalidated |
@@ -52,7 +51,7 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `moonshine` (optional) | Moonshine Base English, int8 ONNX | sherpa-onnx | CPU only |
 | `sensevoice` (optional) | SenseVoice Small, int8 ONNX; English, Chinese, Cantonese, Japanese, Korean | sherpa-onnx | CPU only |
 
-These are the seven default engines registered for `translate`. Four additional engines are optional: `distil` and `qwen06` are related to default Whisper and Qwen checkpoints; `moonshine` and `sensevoice` are compact CPU-only ONNX models intended for edge/mobile use. Select them with `--engines distil`, `--engines qwen06`, `--engines moonshine` or `--engines sensevoice`, or run all eleven with `--engines all`. Fun-ASR-Nano was removed after the configured checkpoint produced repetitive output in the target workload; its 800M MLT sibling is not a larger replacement. Qwen uses the native Transformers implementation and does not depend on the `qwen-asr` package. Moonshine and SenseVoice use the separate `sherpa-onnx` CPU runtime and are not loaded onto the AMD GPU. The original whisper.cpp implementation is not one of the ten registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the seven default engines registered for `translate`. Four additional engines are optional: `distil` and `qwen06` are related to default Whisper and Qwen checkpoints; `moonshine` and `sensevoice` are compact CPU-only ONNX models intended for edge/mobile use. Select them with `--engines distil`, `--engines qwen06`, `--engines moonshine` or `--engines sensevoice`, or run all eleven with `--engines all`. Fun-ASR-Nano was removed after the configured checkpoint produced repetitive output in the target workload; its 800M MLT sibling is not a larger replacement. Qwen uses the native Transformers implementation and does not depend on the `qwen-asr` package. Moonshine and SenseVoice use the separate `sherpa-onnx` CPU runtime and are not loaded onto the AMD GPU. The original whisper.cpp implementation is not one of the eleven registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 
