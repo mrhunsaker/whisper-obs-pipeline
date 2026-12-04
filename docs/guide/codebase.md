@@ -10,15 +10,35 @@ The data flow is:
 
 ```mermaid
 flowchart TD
-  A[Recording file] --> B[preprocess.py / ffmpeg]
-  B --> C[mic.wav and nvda.wav at 16 kHz]
-  C --> D[Seven default engine subprocesses (four optional engines with --engines all)]
-  D --> E[Per-engine JSON and merged TXT/SRT]
+  A[Recording file] --> B[preprocess.py and ffmpeg]
+  B --> C[16 kHz mic.wav and nvda.wav]
+  C --> D[Selected engine subprocesses, sequentially]
+  D --> E[Per-engine transcript JSON]
   E --> F[compare_models.py]
-  E --> G[fuse_transcripts.py]
-  F --> H[compare.md and compare.json]
-  G --> I[final TXT/SRT and decisions.json]
+  F --> G[Comparison reports]
+  E --> H[fuse_transcripts.py]
+  H --> I[Final TXT/SRT and decisions.json]
 ```
+
+### Runtime and backend boundaries
+
+```mermaid
+flowchart LR
+  A[run_all.py orchestrator] --> B[One engine subprocess at a time]
+  B --> C[scripts/common.py shared audio and inference runtime]
+  C --> D[PyTorch model adapter]
+  D --> E[ROCm GPU when available]
+  D --> F[CPU fallback]
+  C --> G[sherpa-onnx adapter]
+  G --> H[CPU inference: Moonshine / SenseVoice]
+  B --> I[Per-engine output directory]
+  I --> J[compare_models.py]
+  I --> K[fuse_transcripts.py]
+  J --> L[Comparison reports]
+  K --> M[Final transcript and decision audit]
+```
+
+The subprocess boundary is intentional: model runtimes are loaded one at a time, while the shared audio contract and output format remain consistent. The CPU-only ONNX engines bypass the PyTorch/ROCm device path.
 
 ## Top-level files
 
