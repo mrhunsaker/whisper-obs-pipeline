@@ -72,7 +72,7 @@ The speech detector is energy-based, not a neural VAD. It calculates 30 ms frame
 
 ### `scripts/engines.py` — engine registry
 
-Defines ten registered engine tags, their script filenames, fixed extra arguments, descriptive notes, vocabulary-prompt support and whether each engine runs by default. `DEFAULT_TAGS` contains eight core engines; `ALL_TAGS` also includes optional Distil-Whisper and Qwen3-ASR 0.6B. The priority list is used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
+Defines ten registered engine tags, their script filenames, fixed extra arguments, descriptive notes, vocabulary-prompt support and whether each engine runs by default. `DEFAULT_TAGS` contains eight engines, including native Qwen3-ASR 1.7B; `ALL_TAGS` also includes optional Distil-Whisper and Qwen3-ASR 0.6B. The priority list is used only when fusion must break a tie or fall back from an uncertain judge result. The priority is not allowed to override a strict majority.
 
 ### `scripts/textnorm.py` — word normalization
 
@@ -110,7 +110,7 @@ A low disagreement score means an engine resembles the others; it is not evidenc
 
 Fuses one track at a time. It loads candidate transcripts, normalizes words, chooses a medoid pivot by total pairwise Levenshtein distance, aligns each candidate to the pivot, groups differing spans into regions, and counts one vote per engine per region.
 
-A strict majority wins without an LLM. Otherwise the optional judge is shown context and the candidate readings with vote counts. The judge scores option letters from next-token probabilities, twice with reversed option order; it never generates transcript text. If the top probability is below the configured confidence floor, plurality and the engine priority list decide. Formatting is taken from the best-formatted candidate and timestamps from the candidate with the most segments. The script writes per-track final JSON, merged TXT/SRT and `decisions.json`.
+A strict majority wins without an LLM. Otherwise the optional judge is shown context and the candidate readings with vote counts. The judge scores option letters from next-token probabilities, twice with reversed option order; it never generates transcript text. If the top probability is below the configured confidence floor, plurality and the engine priority list decide. Formatting is taken from the best-formatted candidate and timestamps from the candidate with the most segments. The script writes per-track final JSON, merged TXT/SRT and `decisions.json`. Each track is isolated in its own error boundary: a failed track does not discard a successfully fused companion track. Partial final outputs are retained, `track_errors` is written to `decisions.json`, and the recording still causes a nonzero exit status.
 
 The configured judge aliases are defined in this script: `granite` means `ibm-granite/granite-4.0-micro`, `qwen` means `Qwen/Qwen3-1.7B`, and `qwen-4b` means `Qwen/Qwen3-4B`. These are language models for adjudication, not ASR engines.
 
