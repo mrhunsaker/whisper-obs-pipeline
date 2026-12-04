@@ -31,7 +31,8 @@ These are not directly equivalent measures: VibeVoice's figure is the repository
 - **Dependency:** No `qwen-asr` package is installed; the old wrapper's exact Transformers 4.57.6 pin is no longer relevant.
 - **Input and output:** The common pipeline's 16 kHz mono chunk is written to a temporary WAV, passed to the native processor, and returned as text plus language metadata. The separate forced aligner is not loaded, so timing remains chunk-level.
 - **Options:** Language auto-detection/forcing, free-form vocabulary context, generation temperature/beam size, max-new-tokens, PyTorch threads and seed.
-- **Hardware path:** PyTorch's ROCm/HIP device API, bfloat16 GPU weights and SDPA attention are selected without FlashAttention or `torch.compile`. Actual inference on the RX 7700S still requires a local run.\n- **Offline:** `translate --download-models` prefetches the full Hugging Face snapshot; `--offline` enforces `local_files_only=True` for the Qwen processor and model.
+- **Hardware path:** PyTorch's ROCm/HIP device API, bfloat16 GPU weights and SDPA attention are selected without FlashAttention or `torch.compile`. Actual inference on the RX 7700S still requires a local run.
+- **Offline:** `translate --download-models` prefetches the full Hugging Face snapshot; `--offline` enforces `local_files_only=True` for the Qwen processor and model.
 
 The Qwen fusion judge remains a separate role: `--judge qwen` selects `Qwen/Qwen3-1.7B`, not the Qwen3-ASR checkpoint.
 
