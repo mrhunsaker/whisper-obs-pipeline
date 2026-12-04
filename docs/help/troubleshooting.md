@@ -11,7 +11,7 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 | `GPU problem (...) -> falling back to CPU` | Expected behaviour, not a failure: the GPU load or a chunk failed (often `HIP error: invalid device function` or out of memory) and the run continues on the CPU. Fix the cause or choose a smaller model; see [AMD GPU and ROCm](../hardware/rocm.md) |
 | `HIP error: invalid device function` | The installed kernels do not match your GPU architecture. Try `--hsa-override 11.0.0`, or an index matching your ROCm version |
 | The log names the integrated GPU | Pick the other device with `--gpu-index` |
-| Everything is slow | Check the log for `falling back to CPU` and the `device` field in the result JSON. Parakeet is CPU-only by design |
+| Everything is slow | Check the log for `falling back to CPU` and the `device` field in the result JSON. Parakeet, Moonshine and SenseVoice are CPU-only by design |
 | `ffmpeg: command not found` | Install ffmpeg ([Installation](../getting-started/installation.md#install-ffmpeg)) |
 
 ## Recordings and tracks
@@ -40,11 +40,12 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 | Message or symptom | Cause and fix |
 |---|---|
 | Offline mode reports that a model or file is not cached | Reconnect and run `uv run translate --download-models` with the same `--engines`, `--judge` and `--model-cache` values used for inference. Then retry with `--offline`. |
-| One engine works online but fails offline | That engine's exact checkpoint, revision, tokenizer or processor assets were not prefetched. Include the engine in `--download-models --engines ...`; Fun-ASR is fetched at the revision used by the adapter. |
+| One engine works online but fails offline | That engine's exact checkpoint, revision, tokenizer or processor assets were not prefetched. Include the engine in `--download-models --engines ...`; Moonshine and SenseVoice fetch only their int8 ONNX model files and token tables; include their tags in the prefetch selection. |
 | Fusion fails offline although ASR engines load | The fusion judge is a separate model. Prefetch it with `--download-models --judge granite` (or `qwen`, `qwen-4b`, or its Hugging Face model ID). If you do not need LLM adjudication, use `--no-llm` for both prefetch and inference. |
 | Models were downloaded to a different cache | Pass the identical `--model-cache PATH` to prefetch and inference, or set `HF_HOME` consistently. The selected cache root contains a `hub` directory. |
 | `uv run` attempts network access before inference | `uv run` may synchronize the environment. Install dependencies while online, then use `uv run --no-sync translate DIR --offline` for a network-isolated execution. |
 | Parakeet is missing from a Hugging Face snapshot listing | Parakeet is cached through the `onnx-asr` loader, not as a normal Hugging Face repository snapshot. Re-run the prefetch command with `parakeet` included. |
+| Moonshine or SenseVoice model file is missing | Re-run `translate --download-models --engines moonshine,sensevoice --no-judge`; the downloader retrieves only their required int8 ONNX files and token tables. Confirm the inference command uses the same `--model-cache` path and `--offline` is only enabled after prefetch completes. |
 
 ## Transcription
 
