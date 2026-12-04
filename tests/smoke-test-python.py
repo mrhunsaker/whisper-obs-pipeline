@@ -599,7 +599,7 @@ with tempfile.TemporaryDirectory() as td:
     for tag in ("nemotron", "parakeet", "kyutai"):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" not in cmd, f"run_all does not pass dictionary/prompt input to {tag}")
-    for tag in ("funasr",):
+    for tag in ("funasr", "qwen"):
         cmd = run_all.python_engine_cmd(engines.ENGINES[tag], a)
         check("--prompt" in cmd, f"run_all forwards vocabulary/context to {tag}")
 
