@@ -14,7 +14,8 @@ scripts/
     textnorm.py                word normalisation shared by compare and fuse
     preprocess.py              audio splitting and MP4 remux (port of the shell script's steps)
     whispercpp_runner.py       retained helper; not in the current translate engine registry
-    qwen_pipeline.py, qwen06_pipeline.py, granite_pipeline.py,
+    qwen_pipeline.py, qwen06_pipeline.py, moonshine_pipeline.py,
+    sensevoice_pipeline.py, granite_pipeline.py,
     whisper_pipeline.py, distil_pipeline.py, parakeet_pipeline.py,
     kyutai_pipeline.py
                                                 one script per engine family
@@ -63,7 +64,7 @@ The Python test builds a synthetic OBS-style recording with ffmpeg (three audio 
 - fusion: majorities, language-model tie-breaks, low-confidence fallback, single-engine tracks, out-of-range donor alignment fallback, partial-track preservation, `--no-llm`,
 - comparison with and without a reference,
 - every engine script accepts every shared option, and each maps it to its own native term,
-- the `translate` defaults (eight core engines; optional Distil-Whisper and Qwen3-ASR 0.6B excluded unless selected, Granite judge, English) and option passthrough,
+- the `translate` defaults (seven core engines; optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice excluded unless selected, Granite judge, English) and option passthrough,
 - the standalone shell script's transcript merge behavior,
 - the whole pipeline end to end, in real subprocesses, with stub engines.
 
