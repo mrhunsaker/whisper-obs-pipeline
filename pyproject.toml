@@ -1,7 +1,7 @@
 [project]
 name = "whisper-obs-pipeline"
 version = "0.1.0"
-description = "Transcribe OBS multitrack recordings with eight default English ASR engines plus optional Distil-Whisper and fuse labelled transcripts"
+description = "Transcribe OBS multitrack recordings with eight default ASR engines (including multilingual models) plus optional Distil-Whisper and fuse labelled transcripts"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
