@@ -79,18 +79,18 @@ The fusion judge can only select one of the candidate strings produced by the AS
 
 ## Model downloads, cache and offline runs
 
-Run these commands once while online, after `uv sync` has installed the environment:
+On your AMD-only Linux system, first install with `uv sync --extra rocm`. Keep `--extra rocm` on each `uv run` below so uv does not replace the ROCm wheels. Run these commands once while online:
 
 ```bash
-uv run translate --download-models
-uv run translate --download-models --engines all --judge qwen
+uv run --extra rocm translate --download-models
+uv run --extra rocm translate --download-models --engines all --judge qwen
 ```
 
 The first command prefetches the eight default ASR engines plus the default Granite fusion judge. The second also includes optional Distil-Whisper and caches Qwen3-1.7B for fusion; the `qwen` ASR engine is a separate checkpoint. The selected cache is then reused on later runs. To use a separate drive, pass the same cache path to both commands:
 
 ```bash
-uv run translate --download-models --model-cache /data/wop-models
-uv run translate ~/Videos/recordings --offline --model-cache /data/wop-models
+uv run --extra rocm translate --download-models --model-cache /data/wop-models
+uv run --extra rocm translate ~/Videos/recordings --offline --model-cache /data/wop-models
 ```
 
 On Windows PowerShell, replace the Linux path with a Windows path, for example `D:\ModelCache\whisper-obs-pipeline`. If you omit `--model-cache`, the standard Hugging Face cache under your user profile is used. `--offline` makes Hugging Face model loading fail rather than reaching the network when a required file is missing. It does not install dependencies; complete `uv sync` and install FFmpeg before going offline. For an AMD ROCm environment, prefix each command with `uv run --extra rocm` (or use `uv run --no-sync` after syncing the ROCm environment).
@@ -101,14 +101,14 @@ On Windows PowerShell, replace the Linux path with a Windows path, for example `
 uv run translate --download-models                        # pre-download default ASR models + fusion judge
 uv run translate DIR --offline                            # run using cached models only
 uv run translate DIR --model-cache /data/wop-models       # choose a reusable model cache root
-uv run translate DIR                                      # all stages and eight default engines
+uv run --extra rocm translate DIR                         # all stages and eight default engines
 uv run translate DIR --engines distil                     # optional Distil-Whisper only
 uv run translate DIR --engines all                        # all nine registered engines
 uv run translate DIR --engines funasr,granite41,parakeet  # choose a subset
 uv run translate DIR --skip-engines whisper               # omit one engine
 uv run translate DIR --steps preprocess                   # split tracks only
 uv run translate DIR --steps compare,fuse                 # analyze existing engine output
-uv run translate DIR --steps fuse --judge qwen --force    # re-fuse with another judge
+uv run --extra rocm translate DIR --steps fuse --judge qwen --force    # re-fuse with another judge
 uv run translate DIR --steps fuse --no-llm --force        # voting only
 uv run translate DIR --device cpu                         # force CPU inference
 uv run translate DIR --mic-track 0 --nvda-track 1 --force # custom stream mapping
