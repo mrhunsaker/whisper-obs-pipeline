@@ -83,4 +83,4 @@ A candidate should only be promoted into the active engine registry if it:
 
 Fun-ASR-Nano was removed after repetitive output in the target workload. The 800M Fun-ASR-MLT-Nano sibling is the same parameter size, not a larger replacement; the upstream 7.7B Fun-ASR variant is too large for the current 8 GB GPU target and is not integrated.
 
-Until those checks are complete, VibeVoice and Voxtral remain research candidates. Qwen3-ASR 1.7B is a default engine, and Qwen3-ASR 0.6B is an optional engine. See [Speech engines and models](engines.md) for the current implementation inventory. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
+Until those checks are complete, VibeVoice and Voxtral remain research candidates. Qwen3-ASR 1.7B is a default engine, and Qwen3-ASR 0.6B is an optional engine. See [Speech engines and models](engines.md) for the current implementation inventory and [Adding an engine](../development/adding-an-engine.md) for the adapter contract.
