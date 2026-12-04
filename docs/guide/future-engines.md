@@ -1,27 +1,22 @@
 # Future ASR candidates
 
-This page records two speech-recognition models that may be evaluated for the pipeline later:
-
-- **Qwen3-ASR 1.7B** — an earlier integration attempt retained in the repository but currently abandoned.
-- **Voxtral Mini 3B 2507** — a potential new local Transformers engine.
+This page tracks Voxtral Mini 3B 2507 as a possible future local Transformers engine. Qwen3-ASR is no longer a future candidate: it has been restored as a default engine using the native Transformers implementation.
 
 > [!NOTE]
-> Neither model is currently part of the supported engine registry. They are not installed by the normal project environment, are not run by `translate`, and do not contribute votes to transcript fusion. This page is a planning note, not an implementation commitment or a claim that either model has been validated on this machine.
+> Voxtral is not part of the supported engine registry and has not been validated on this machine.
 
-## Qwen3-ASR 1.7B — retained, not active
+## Qwen3-ASR 1.7B — active implementation
 
-- **Checkpoint:** [`Qwen/Qwen3-ASR-1.7B`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B).
-- **Existing adapter:** `scripts/qwen_pipeline.py`.
-- **Approach:** The adapter uses the `qwen-asr` package and its Transformers backend, loading `Qwen3ASRModel`. It passes the shared language and vocabulary prompt as Qwen's language and context arguments.
-- **Capabilities:** Multilingual recognition with automatic language identification; the model card describes support for 52 languages and dialects. The package can optionally use a forced aligner for timestamps, but the retained adapter currently returns transcript text and language metadata only.
-- **Why it was set aside:** The retained `qwen-asr==0.0.6` integration pins Transformers to exactly `4.57.6`, while the active project environment targets `transformers>=5.17.0`. Installing the old wrapper into the shared environment would create a dependency conflict. The script is deliberately not registered in `scripts/engines.py` and its package is not part of the normal dependencies.
-- **Current status:** Abandoned / reference-only. It is not a supported command and should not be expected to run from the normal project environment.
+- **Checkpoint:** [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf).
+- **Adapter:** `scripts/qwen_pipeline.py`, registered as the default `qwen` engine.
+- **Runtime:** Native Transformers `AutoProcessor` and `AutoModelForMultimodalLM`; the adapter uses `apply_transcription_request()` and `processor.decode(..., return_format="parsed")`.
+- **Compatibility:** The model card documents native support from Transformers 5.13.0. The project already requires Transformers 5.17.0 or later.
+- **Dependency:** No `qwen-asr` package is installed; the old wrapper's exact Transformers 4.57.6 pin is no longer relevant.
+- **Input and output:** The common pipeline's 16 kHz mono chunk is written to a temporary WAV, passed to the native processor, and returned as text plus language metadata. The separate forced aligner is not loaded, so timing remains chunk-level.
+- **Options:** Language auto-detection/forcing, free-form vocabulary context, generation temperature/beam size, max-new-tokens, PyTorch threads and seed.
+- **Hardware qualification:** The adapter follows the common CUDA/ROCm/CPU device selection and uses bfloat16 on GPU, float32 on CPU. Actual inference on the target AMD ROCm GPU still requires a local run.
 
-### Possible route to revisit Qwen
-
-The Qwen model family now also has a native Transformers implementation and Hugging Face-exported checkpoint, [`Qwen/Qwen3-ASR-1.7B-hf`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), documented in the [Transformers Qwen3-ASR guide](https://huggingface.co/docs/transformers/model_doc/qwen3_asr). If Qwen is revisited, evaluate that native path in a clean environment before considering the older `qwen-asr` wrapper. Confirm checkpoint compatibility, audio preprocessing, language/context handling, timestamps, and output parsing before adapting it to the shared engine interface.
-
-The existing Qwen fusion judge is separate: `--judge qwen` selects a language model for resolving transcript disagreements. It does not invoke Qwen3-ASR.
+The Qwen fusion judge remains a separate role: `--judge qwen` selects `Qwen/Qwen3-1.7B`, not the Qwen3-ASR checkpoint.
 
 ## Voxtral Mini 3B 2507 — candidate for a future local engine
 
