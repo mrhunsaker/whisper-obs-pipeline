@@ -8,15 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Optional CPU-only Moonshine Base English and SenseVoice Small engines through sherpa-onnx, using int8 ONNX checkpoints, selective model prefetch, and strict offline cache loading.
 - Optional native Transformers Qwen3-ASR 0.6B (`Qwen/Qwen3-ASR-0.6B-hf`) using the shared ROCm/HIP BF16 + SDPA adapter; included in selective/all-engine model prefetch and strict offline loading.
 - Documentation of higher-memory VibeVoice-ASR-HF and Voxtral Mini 3B candidates, with published memory estimates and hardware planning notes.
 - Native Transformers Qwen3-ASR 1.7B (`Qwen/Qwen3-ASR-1.7B-hf`) as a default ASR engine; uses Transformers 5.13+ APIs without the legacy `qwen-asr` dependency.
 - Native Windows support for the Python `translate` application, with NVIDIA CUDA or CPU execution; Linux retains NVIDIA CUDA, AMD ROCm and CPU options.
 
 - The Python `translate` / `transcribe` application: preprocess OBS multitrack media, run selected ASR engines, compare their transcripts and fuse the results.
-- Eight default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, Fun-ASR-Nano, NVIDIA Nemotron 3.5 ASR and native Qwen3-ASR 1.7B.
-- Optional `distil` engine using English-only Distil-Whisper large-v3 and optional `qwen06` engine using multilingual Qwen3-ASR 0.6B. Distil shares Whisper's initial-prompt vocabulary support; Qwen 0.6B shares the native Qwen3-ASR adapter and vocabulary-context path. Both are excluded from default votes to avoid overweighting related model families.
-- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Qwen uses free-form context, Fun-ASR uses prompt plus keywords, Granite uses a keyword list; Parakeet, Kyutai and Nemotron do not accept vocabulary hints.
+- Seven default ASR engines: OpenAI Whisper large-v3, IBM Granite Speech 5.0 2B, IBM Granite Speech 4.1 2B, NVIDIA Parakeet TDT 0.6B v2, Kyutai STT 2.6B English, NVIDIA Nemotron 3.5 ASR and native Qwen3-ASR 1.7B.
+- Optional `distil` and `qwen06` engines, excluded from default votes to avoid overweighting the related Whisper and Qwen model families. Optional `moonshine` and `sensevoice` engines use CPU-only sherpa-onnx int8 ONNX models for mobile/edge-style inference.
+- A shared `.dictionary` vocabulary file and `--prompt` override. Whisper and Distil-Whisper use initial-prompt token IDs, Qwen uses free-form context, Granite uses a keyword list; Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice do not accept vocabulary hints.
 - One shared set of decoding options on the Python engines and `translate`: `--language`, `--temperature`, `--beam-size`, `--prompt`, `--max-new-tokens`, `--threads`, `--seed`, `--no-speech-threshold`, `--logprob-threshold` and `--compression-ratio-threshold`. Each engine maps supported options to its native interface and reports unsupported options.
 - Per-track agreement fusion with a constrained LLM tie-breaker, an auditable decision JSON, comparison reports, ROCm detection and CPU fallback.
 - MkDocs documentation covering installation, usage, model runtimes, codebase internals, fusion, outputs, configuration, troubleshooting and development.
@@ -25,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Qwen3-ASR loading uses PyTorch SDPA, BF16 on GPU, no remote code, no FlashAttention dependency, and `local_files_only=True` for processor/model loading in offline mode; AMD ROCm remains configured but real RX 7700S inference is not yet validated.
 - Fusion now isolates microphone and screen-reader track failures. A successful companion track is retained as a partial final, `track_errors` is recorded in `final/decisions.json`, later recordings continue, and the overall command still returns a failure status.
-- The default `translate` engine set includes eight core models, including native Qwen3-ASR. `--engines all` includes optional Distil-Whisper and Qwen3-ASR 0.6B; `--engines distil` or `--engines qwen06` selects one optional engine. Qwen ASR uses the native Transformers implementation, not the legacy `qwen-asr` wrapper.
+- The default `translate` engine set includes seven core models, including native Qwen3-ASR. `--engines all` includes four optional engines: Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice. Qwen ASR uses the native Transformers implementation, not the legacy `qwen-asr` wrapper.
 - ASR engines run sequentially in separate subprocesses so each can release GPU memory before the next model loads.
 - Outputs are stored under `<recording>/<engine>/`, with extracted audio under `<recording>/audio/`; final TXT/SRT deliverables sit beside the source recording.
 - The original whisper.cpp Bash pipeline remains a separate standalone application and is not part of the Python `translate` registry.
@@ -36,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
+- Removed the `funasr` engine (`FunAudioLLM/Fun-ASR-Nano-2512-hf`) after it produced repetitive fragments in the target workload. The alternative 800M MLT Nano checkpoint is not a larger replacement; the upstream 7.7B variant is outside the current 8 GB target and was not implemented.
 - Removed the Mandarin-only SeACo-Paraformer engine and its optional FunASR toolkit dependency; this project is focused on English transcription.
 - Temporarily removed the Canary-Qwen NeMo integration and dependency because its CUDA-specific PyTorch index conflicts with ROCm resolution.
 
