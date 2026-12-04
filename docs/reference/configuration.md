@@ -92,7 +92,7 @@ uv run translate --download-models
 uv run translate --download-models --engines all --judge qwen
 ```
 
-The first command downloads all default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and uses Qwen3-1.7B as the judge. Select a subset with `--engines whisper,granite,parakeet,qwen`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
+The first command downloads all eight default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and Qwen3-ASR 0.6B, and uses Qwen3-1.7B as the separate fusion judge. To prefetch only the compact ASR model, use `--engines qwen06 --no-judge`. Select a subset with `--engines whisper,granite,parakeet,qwen`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
 
 Then run with strict offline enforcement:
 
@@ -102,7 +102,7 @@ uv run translate ~/Videos/recordings --offline
 
 Use the same `--model-cache PATH` on the download and transcription commands to place all assets under a chosen `HF_HOME` directory, for example on a large secondary drive. If omitted, Hugging Face uses its normal per-user cache. On Windows, pass a Windows path. Preserve the entire cache directory when moving to another machine; do not copy only individual weight files because the cache also contains metadata and revision snapshots. A cache copied to another machine should retain its directory structure and permissions.
 
-Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. It does not silently fall back to downloading. If any model or tokenizer file is missing, loading fails with the underlying offline-cache error. The prefetch command downloads only the models selected by `--engines` plus the selected fusion judge; ensure the inference command uses the same engine set and judge. `--no-llm` during prefetch omits the judge, so use `--no-llm` for inference too. Python packages, FFmpeg and other system dependencies must also already be installed; model prefetch does not bundle those. `uv run` may itself attempt environment synchronization if the lockfile/environment changed; for a fully network-isolated run after installation, use `uv run --no-sync translate ... --offline`.
+Offline mode sets `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_DATASETS_OFFLINE=1` before model subprocesses start. The native Qwen adapters also pass `local_files_only=True` to both processor and model loading. It does not silently fall back to downloading. If any model or tokenizer file is missing, loading fails with the underlying offline-cache error. The prefetch command downloads only the models selected by `--engines` plus the selected fusion judge; ensure the inference command uses the same engine set and judge. `--no-llm` during prefetch omits the judge, so use `--no-llm` for inference too. Python packages, FFmpeg and other system dependencies must also already be installed; model prefetch does not bundle those. `uv run` may itself attempt environment synchronization if the lockfile/environment changed; for a fully network-isolated run after installation, use `uv run --no-sync translate ... --offline`.
 
 ## Reproducibility
 
