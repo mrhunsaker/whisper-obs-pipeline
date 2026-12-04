@@ -101,11 +101,13 @@ This sets `HSA_OVERRIDE_GFX_VERSION=11.0.0`. It is a workaround: confirm your ar
 
 ## Memory
 
-An 8 GB GPU runs one model at a time, not several. The figures below are rough parameter-based estimates, not measured peak VRAM. Qwen3-ASR 0.6B has about 1.2 GB of BF16 weights (the published checkpoint is about 1.56 GB on disk), but activations, processor buffers and framework allocations increase peak use. It is a more plausible 8 GB candidate than Qwen3-ASR 1.7B, but actual RX 7700S peak VRAM and inference remain unvalidated. Models in [Future ASR candidates](../guide/future-engines.md) exceed the current 8 GB target. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision footprints (parameters times two bytes, so rough):
+An 8 GB GPU runs one model at a time, not several. The figures below are rough parameter-based estimates, not measured peak VRAM. Qwen3-ASR 0.6B has about 1.2 GB of BF16 weights (the published checkpoint is about 1.56 GB on disk), but activations, processor buffers and framework allocations increase peak use. It is a more plausible 8 GB candidate than Qwen3-ASR 1.7B, but actual RX 7700S peak VRAM and inference remain unvalidated. Models in [Future ASR candidates](../guide/future-engines.md) exceed the current 8 GB target. The pipeline runs engines in separate processes, one after another, so each model has the GPU to itself. Approximate half-precision weight footprints (parameters times two bytes, so rough; not measured peak VRAM):
 
 | Model | Approximate GPU memory |
 |---|---|
 | Whisper large-v3 | about 3 GB |
+| Qwen3-ASR 1.7B | about 3.4 GB |
+| Qwen3-ASR 0.6B | about 1.2 GB (published checkpoint about 1.56 GB on disk) |
 | Granite Speech 2B | about 5 GB |
 | Kyutai STT 2.6B | about 5 GB |
 | Fusion model Granite 4.0 micro (default) | about 6 GB |
