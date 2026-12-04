@@ -31,11 +31,22 @@ def load(model_id, device, args):
     import torch
     from transformers import AutoModelForMultimodalLM, AutoProcessor
 
+    # PyTorch exposes AMD ROCm devices through its CUDA-compatible device API. SDPA
+    # selects PyTorch attention kernels without requiring FlashAttention, which is not
+    # a safe assumption on ROCm.
+    local_only = bool(getattr(args, "offline", False))
     processor = AutoProcessor.from_pretrained(
-        model_id, trust_remote_code=False, token=False)
+        model_id, trust_remote_code=False, token=False, local_files_only=local_only)
     dtype = torch.bfloat16 if device == "cuda" else torch.float32
     model = AutoModelForMultimodalLM.from_pretrained(
-        model_id, dtype=dtype, trust_remote_code=False, token=False)
+        model_id,
+        dtype=dtype,
+        attn_implementation="sdpa",
+        trust_remote_code=False,
+        token=False,
+        local_files_only=local_only,
+        low_cpu_mem_usage=True,
+    )
     model = model.to("cuda:0" if device == "cuda" else "cpu").eval()
     return model, processor
 
