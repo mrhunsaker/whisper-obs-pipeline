@@ -44,9 +44,9 @@ uv run translate "$HOME\Videos\recordings"
 
 On Linux, use `uv run translate ~/Videos/recordings`.
 
-`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses eight core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Fun-ASR-Nano, Nemotron and native Qwen3-ASR. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
+`translate` is defined in `pyproject.toml`; `uv run transcribe` is an alias. The default run uses seven core ASR engines: Whisper, Granite Speech 5.0, Granite Speech 4.1, Parakeet, Kyutai, Nemotron and native Qwen3-ASR. It then compares the outputs and fuses them using agreement voting, with Granite 4.0 micro as the default tie-break judge.
 
-Distil-Whisper large-v3 and Qwen3-ASR 0.6B are registered as optional engines. They are excluded from default voting because they are closely related to default Whisper and Qwen checkpoints. Select one with `--engines distil` or `--engines qwen06`, or include both with `--engines all`:
+Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints. Moonshine Base and SenseVoice Small are additional CPU-only optional engines using quantized ONNX models. Select any with `--engines distil`, `--engines qwen06`, `--engines moonshine` or `--engines sensevoice`, or include all with `--engines all`:
 
 ```bash
 uv run translate ~/Videos/recordings --engines all
@@ -55,10 +55,10 @@ uv run translate ~/Videos/recordings --engines all
 The first inference normally downloads each model's weights, configuration, tokenizer and processor assets into the Hugging Face cache. Later runs reuse those files. To prepare a machine for offline use, first complete `uv sync` (and install FFmpeg), then prefetch the exact ASR engines and fusion judge you plan to run while the machine is online:
 
 ```bash
-# Eight default ASR engines + the default Granite fusion judge
+# Seven default ASR engines + the default Granite fusion judge
 uv run translate --download-models
 
-# All ten registered engines, including optional Distil-Whisper and Qwen3-ASR 0.6B, + Qwen3-1.7B fusion judge
+# All eleven registered engines, including the four optional engines, + Qwen3-1.7B fusion judge
 uv run translate --download-models --engines all --judge qwen
 
 # Compact Qwen3-ASR 0.6B only, without a fusion judge
@@ -71,7 +71,7 @@ After the downloads complete, disconnect from the network and run:
 uv run translate ~/Videos/recordings --offline
 ```
 
-`--offline` sets Hugging Face offline environment flags before model subprocesses start. It will not download missing files: model loading fails if the selected checkpoint, tokenizer or processor is absent from the cache. The download command covers Parakeet by loading it through `onnx-asr`, and pins Fun-ASR to the same repository revision used by its inference adapter.
+`--offline` sets Hugging Face offline environment flags before model subprocesses start. It will not download missing files: model loading fails if the selected checkpoint, tokenizer or processor is absent from the cache. The download command covers Parakeet through `onnx-asr`; Moonshine and SenseVoice download only the int8 ONNX model files and tokens needed by sherpa-onnx.
 
 To store models on a secondary drive, use the same cache path for both prefetch and inference:
 
@@ -94,10 +94,12 @@ demo-one.final.srt           matching timed captions
 demo-one/
   audio/mic.wav              16 kHz mono microphone audio
   audio/nvda.wav             16 kHz mono screen-reader audio
-  whisper/ granite/ granite41/ parakeet/ kyutai/ funasr/ nemotron/ qwen/
+  whisper/ granite/ granite41/ parakeet/ kyutai/ nemotron/ qwen/
                              per-engine JSON, TXT and SRT
   distil/                     present only when selected
   qwen06/                     present only when selected
+  moonshine/                  present only when selected
+  sensevoice/                 present only when selected
   final/decisions.json        audit of disagreement decisions
   compare.md                  human-readable comparison
   compare.json                machine-readable comparison
@@ -117,7 +119,7 @@ ARIA
 WebAIM
 ```
 
-Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Qwen 1.7B and 0.6B receive free-form vocabulary context; Fun-ASR passes them as contextual prompt text and keywords; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet, Kyutai and Nemotron do not accept a vocabulary prompt and skip the dictionary.
+Whisper and Distil-Whisper encode these terms as Whisper initial-prompt IDs; Qwen 1.7B and 0.6B receive free-form vocabulary context; Granite inserts them into its keyword list. Whisper-family prompts are limited to 224 tokens, so put the most important entries first. Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice do not accept a vocabulary prompt and skip the dictionary.
 
 Override the file for one run with `--prompt`, or choose another file with `--dictionary`:
 
@@ -134,7 +136,7 @@ A dictionary is a spelling/context hint, not a guarantee that a model will recog
 Run a subset of the core engines:
 
 ```bash
-uv run translate ~/Videos/recordings --engines funasr,granite41,parakeet,kyutai
+uv run translate ~/Videos/recordings --engines sensevoice,granite41,parakeet,kyutai
 ```
 
 Only split the audio, so you can verify track isolation before a long inference run:
