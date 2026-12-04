@@ -207,6 +207,10 @@ def python_engine_cmd(defn, a) -> list[str]:
            *decode_flags(a, supports_prompt=defn.supports_prompt)]
     if a.target_s is not None:
         cmd += ["--target-s", str(a.target_s)]
+    if a.offline:
+        cmd.append("--offline")
+    if a.model_cache:
+        cmd += ["--model-cache", str(a.model_cache.expanduser().resolve())]
     if a.force:
         cmd.append("--force")
     return cmd
