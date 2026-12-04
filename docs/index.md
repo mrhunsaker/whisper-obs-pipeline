@@ -11,7 +11,7 @@ This project is designed for software demonstrations in which a person speaks wh
 [MRH] I will change the first option.
 ```
 
-The Python application registers ten speech-recognition engines: eight core engines run by default, with optional Distil-Whisper and Qwen3-ASR 0.6B available. These optional models are closely related to default Whisper and Qwen checkpoints and are excluded from default fusion votes. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
+The Python application registers eleven speech-recognition engines: seven core engines run by default, with optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice available. These optional models are closely related to default Whisper and Qwen checkpoints and are excluded from default fusion votes. The engines are run independently, compared, and fused by word-level agreement. A small language model is used only to choose between competing engine-produced readings when voting cannot decide. The original whisper.cpp Bash pipeline remains available as a separate, standalone workflow.
 
 ## Start here
 
@@ -35,7 +35,7 @@ The Python application registers ten speech-recognition engines: eight core engi
 
 The default OBS mapping is zero-based: stream 0 is the playback mix and is not decoded; stream 1 is the microphone; stream 2 is desktop/screen-reader audio. If your recording has a different layout, change `--mic-track` and `--nvda-track`.
 
-## The eight default Python ASR engines
+## The seven default Python ASR engines
 
 | Output tag | Model | Runtime | GPU support in this project |
 |---|---|---|---|
@@ -49,8 +49,10 @@ The default OBS mapping is zero-based: stream 0 is the playback mix and is not d
 | `parakeet` | NVIDIA Parakeet TDT 0.6B v2 | `onnx-asr` / ONNX Runtime | CPU only |
 | `kyutai` | Kyutai STT 2.6B English | Transformers + PyTorch | ROCm GPU, CPU fallback |
 | `distil` (optional) | Distil-Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback |
+| `moonshine` (optional) | Moonshine Base English, int8 ONNX | sherpa-onnx | CPU only |
+| `sensevoice` (optional) | SenseVoice Small, int8 ONNX; English, Chinese, Cantonese, Japanese, Korean | sherpa-onnx | CPU only |
 
-These are the eight default engines registered for `translate`. `distil` and `qwen06` are also registered but excluded from the default set because they are closely related to default Whisper and Qwen checkpoints. Run either with `--engines distil` or `--engines qwen06`, or run all ten registered engines with `--engines all`. Qwen uses the native Transformers implementation and does not depend on the `qwen-asr` package. The original whisper.cpp implementation is not one of the ten registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
+These are the seven default engines registered for `translate`. Four additional engines are optional: `distil` and `qwen06` are related to default Whisper and Qwen checkpoints; `moonshine` and `sensevoice` are compact CPU-only ONNX models intended for edge/mobile use. Select them with `--engines distil`, `--engines qwen06`, `--engines moonshine` or `--engines sensevoice`, or run all eleven with `--engines all`. Fun-ASR-Nano was removed after the configured checkpoint produced repetitive output in the target workload; its 800M MLT sibling is not a larger replacement. Qwen uses the native Transformers implementation and does not depend on the `qwen-asr` package. Moonshine and SenseVoice use the separate `sherpa-onnx` CPU runtime and are not loaded onto the AMD GPU. The original whisper.cpp implementation is not one of the ten registered Python engines; it is a separate shell program documented in [The whisper.cpp shell script](guide/shell-script.md).
 
 ## Important characteristics
 
