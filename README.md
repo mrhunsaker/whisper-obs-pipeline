@@ -79,6 +79,8 @@ The fusion judge can only select one of the candidate strings produced by the AS
 | `sensevoice` (optional) | `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` | sherpa-onnx / int8 ONNX | CPU only; English, Chinese, Cantonese, Japanese, Korean |
 
 
+**Retired engine:** Fun-ASR-Nano was removed after it produced repetitive fragments in the target workload. Its 800M multilingual Nano sibling is not a larger replacement; the upstream 7.7B model is marked non-open-source and is estimated at about 15.4 GB of BF16 weights before runtime overhead. See [future ASR candidates](docs/guide/future-engines.md) for the memory-planning notes.
+
 ## Model downloads, cache and offline runs
 
 On your AMD-only Linux system, first install with `uv sync --extra rocm`. Keep `--extra rocm` on each `uv run` below so uv does not replace the ROCm wheels. The optional Moonshine and SenseVoice engines use sherpa-onnx CPU inference and do not use the ROCm GPU. Run these commands once while online:
