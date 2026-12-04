@@ -31,7 +31,7 @@ The Qwen fusion judge remains a separate role: `--judge qwen` selects `Qwen/Qwen
 
 The project already uses a Transformers 5.x runtime, which is in the documented compatibility range for Voxtral. That makes a local adapter plausible, but it does not establish that all processor, audio, PyTorch, or ROCm paths will work in this project's environment.
 
-## Implementation plan, if either model is revisited
+## Implementation plan for Voxtral, if it is evaluated
 
 The goal would be to add a normal engine adapter without changing the pipeline's four-stage architecture.
 
