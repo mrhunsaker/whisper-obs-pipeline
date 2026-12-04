@@ -17,7 +17,7 @@ Examples:
 ```dotenv
 WOP_DEVICE=auto
 WOP_LANGUAGE=en
-WOP_ENGINES=funasr,granite41,parakeet,kyutai
+WOP_ENGINES=sensevoice,granite41,parakeet,kyutai
 WOP_TARGET_S=15
 WOP_JOBS=4
 WOP_JUDGE=granite
@@ -45,7 +45,7 @@ Blank lines and lines whose first non-space character is `#` are ignored. Remain
 
 - `--prompt "term one, term two"` overrides the dictionary for that invocation.
 - `--dictionary PATH` selects another dictionary file.
-- Engines without a prompt/context input (Parakeet, Kyutai and Nemotron in this implementation) skip it. Qwen receives the dictionary as free-form context. Distil-Whisper uses Whisper's initial-prompt token IDs, with the same 224-token cap.
+- Engines without a prompt/context input (Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice in this implementation) skip it. Qwen receives the dictionary as free-form context. Distil-Whisper uses Whisper's initial-prompt token IDs, with the same 224-token cap.
 - The orchestrator forwards prompts only to engines registered as prompt-capable.
 
 ## Environment variables used by libraries and devices
@@ -68,7 +68,7 @@ The `translate` application sets GPU-related variables before model imports. Set
 |---|---|---|
 | Input folder | Current directory | Non-recursive scan |
 | Stages | preprocess, transcribe, compare, fuse | Select with `--steps` |
-| ASR engines | Eight default engines | `--engines all` includes optional Distil-Whisper and Qwen3-ASR 0.6B; `--engines distil` or `--engines qwen06` selects one optional model |
+| ASR engines | Seven default engines | `--engines all` includes optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice; select any with its engine tag |
 | Microphone stream | 1 | Zero-based audio-stream index |
 | Screen-reader stream | 2 | Zero-based audio-stream index |
 | Labels | `MRH`, `NVDA` | Change with `--mic-label` and `--nvda-label` |
@@ -85,14 +85,14 @@ Engine-specific hard chunk limits and option support are documented in [Speech e
 
 ## Model cache and offline operation
 
-The Hugging Face cache is shared by Transformers, tokenizers and the ONNX-ASR hub integration. The first model load normally populates it automatically. For a deliberate online preparation step, use:
+The Hugging Face cache is shared by Transformers, tokenizers, ONNX-ASR and the sherpa-onnx model snapshots. The first model load normally populates it automatically. For a deliberate online preparation step, use:
 
 ```bash
 uv run translate --download-models
 uv run translate --download-models --engines all --judge qwen
 ```
 
-The first command downloads all eight default ASR engines and the default Granite fusion judge. The second includes optional Distil-Whisper and Qwen3-ASR 0.6B, and uses Qwen3-1.7B as the separate fusion judge. To prefetch only the compact ASR model, use `--engines qwen06 --no-judge`. Select a subset with `--engines whisper,granite,parakeet,qwen`; pass `--no-llm` to omit the judge. Parakeet is downloaded by invoking its ONNX-ASR model loader, not by treating its model name as a Hugging Face repository ID. Fun-ASR uses the same pinned revision as its inference adapter.
+The first command downloads all seven default ASR engines and the default Granite fusion judge. The second includes all four optional engines and uses Qwen3-1.7B as the separate fusion judge. To prefetch only compact Qwen ASR, use `--engines qwen06 --no-judge`; to prefetch the CPU-only mobile models, use `--engines moonshine,sensevoice --no-judge`. Select a subset with `--engines whisper,granite,parakeet,qwen`; pass `--no-llm` to omit the judge. Parakeet uses its ONNX-ASR model loader. Moonshine and SenseVoice use sherpa-onnx and download only the selected int8 ONNX files and tokens through Hugging Face Hub.
 
 Then run with strict offline enforcement:
 
