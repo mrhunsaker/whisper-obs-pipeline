@@ -22,6 +22,10 @@ No. Use `--engines granite41,parakeet` to select a subset, or `--skip-engines wh
 
 The repository-root `.dictionary` file is converted to a vocabulary hint for Whisper, Distil-Whisper, Qwen and Granite. Whisper-family models receive initial-prompt token IDs; Qwen receives free-form context; Granite receives a keyword list. Parakeet, Kyutai, Nemotron, Moonshine and SenseVoice do not expose a vocabulary input in these wrappers. The hint biases spelling but does not guarantee recognition. See [Configuration and environment](../reference/configuration.md#vocabulary-dictionary).
 
+## Why was Fun-ASR removed?
+
+The configured 800M Fun-ASR-Nano checkpoint produced repetitive fragments (for example, “one one one two two”) in the target recordings, so it was removed from the registry and default fusion. The 800M Fun-ASR-MLT-Nano sibling is not a larger model; the 7.7B upstream variant is beyond the current 8 GB GPU target and has not been integrated. The project instead offers optional CPU-oriented Moonshine and SenseVoice models.
+
 ## Why are some promising models not included?
 
 The shared environment requires `transformers>=5.17.0`. Both Qwen3-ASR checkpoints use native Transformers APIs; the `qwen06` 0.6B checkpoint is optional and shares the same ROCm/HIP, BF16 and SDPA adapter as the 1.7B default. Larger candidates are tracked separately: VibeVoice-ASR-HF lists 16.7 GB of BF16 weights alone, while Voxtral Mini 3B lists approximately 9.5 GB GPU memory. See [Future ASR candidates](../guide/future-engines.md) for memory estimates and hardware planning.
