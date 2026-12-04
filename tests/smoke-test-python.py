@@ -399,6 +399,11 @@ with tempfile.TemporaryDirectory() as td:
     qw = importlib.import_module("qwen_pipeline")
     check(qw.SPEC.default_model_id == "Qwen/Qwen3-ASR-1.7B-hf" and "prompt" in qw.SPEC.supports,
           "qwen: uses the native Transformers checkpoint and context input")
+    qwen_load = qw.model_load_kwargs("bf16", _ap.Namespace(offline=True))
+    check(qwen_load == {"dtype": "bf16", "attn_implementation": "sdpa",
+                        "trust_remote_code": False, "token": False,
+                        "local_files_only": True, "low_cpu_mem_usage": True},
+          "qwen: ROCm-safe SDPA load settings and strict offline model loading")
     class QwenBatch:
         def to(self, device, dtype):
             self.to_args = (device, dtype)
