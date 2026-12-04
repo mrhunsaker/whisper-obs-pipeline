@@ -20,6 +20,8 @@ demo/
     demo.merged.txt
     demo.merged.srt
   qwen/                           same four output types
+  qwen06/                         optional compact Qwen3-ASR 0.6B
+  distil/                         optional Distil-Whisper
   granite/
   granite41/
   parakeet/
