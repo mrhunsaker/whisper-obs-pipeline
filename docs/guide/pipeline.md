@@ -36,7 +36,7 @@ uv run translate DIR --steps preprocess
 
 ## Stage 2 — transcription
 
-The orchestrator gets engine definitions from `scripts/engines.py`. The seven default registered tags are:
+The orchestrator gets engine definitions from `scripts/engines.py`. The eight default registered tags are:
 
 `whisper`, `granite`, `granite41`, `parakeet`, `kyutai`, `funasr` and `nemotron`. The only optional tag is `distil`.
 
