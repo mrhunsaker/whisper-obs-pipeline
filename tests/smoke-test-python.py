@@ -410,7 +410,7 @@ with tempfile.TemporaryDirectory() as td:
     class QwenModel:
         device, dtype = "cpu", "float32"
     qproc = QwenProcessor()
-    qbatch = qw.prepare_inputs(qproc, "sample.wav", QwenModel(), ns_for(qw, "--language", "en", "--prompt", "NVDA, JAWS"))
+    qbatch = qw.prepare_inputs(qproc, "sample.wav", QwenModel(), common.build_parser(qw.SPEC).parse_args([str(folder), "--language", "en", "--prompt", "NVDA, JAWS"]))
     check(qproc.kwargs == {"audio": "sample.wav", "language": "English", "prompt": "Vocabulary: NVDA, JAWS"}
           and qbatch.to_args == ("cpu", "float32"),
           "qwen: native request forwards audio, language and vocabulary and uses model device/dtype")
