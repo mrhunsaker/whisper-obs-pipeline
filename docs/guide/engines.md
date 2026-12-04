@@ -1,12 +1,12 @@
 # Speech engines and models
 
-The `translate` application registers **ten Python ASR engines**: eight core engines run by default, plus optional Distil-Whisper and Qwen3-ASR 0.6B. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints; including them by default would give those model families extra votes in fusion. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
+The `translate` application registers **eleven Python ASR engines**: seven default engines and four optional engines. They run sequentially in separate subprocesses so each model can release memory before the next loads. Distil-Whisper and Qwen3-ASR 0.6B are optional because they are closely related to default Whisper and Qwen checkpoints. Moonshine and SenseVoice are optional CPU-only ONNX models intended for efficient on-device/mobile use. Use `--engines all` to run every registered engine. The original whisper.cpp Bash workflow is separate and is not included.
 
 The shared environment targets `transformers>=5.17.0`. Qwen3-ASR now uses the native Transformers implementation and the HF checkpoint `Qwen/Qwen3-ASR-1.7B-hf`; it does not install `qwen-asr`. Qwen is also available independently as a fusion judge (`--judge qwen`), which selects `Qwen/Qwen3-1.7B` rather than the ASR checkpoint. See [Future ASR candidates](future-engines.md) for VibeVoice and Voxtral.
 
-The application defaults to English. Whisper supports automatic language detection; Fun-ASR and Nemotron accept explicit language conditioning. The configured Parakeet v2 and Kyutai checkpoints are English-only.
+The application defaults to English. Whisper supports automatic language detection; Nemotron and SenseVoice accept explicit language conditioning. The configured Parakeet v2, Kyutai and Moonshine checkpoints are English-only.
 
-All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include optional Distil-Whisper and Qwen3-ASR 0.6B, or pass `--engines qwen06` to prefetch only the compact Qwen variant. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`, while the Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
+All registered ASR checkpoints can be prepared in advance with `uv run translate --download-models`; add `--engines all` to include all four optional engines, or pass a tag such as `--engines moonshine` or `--engines sensevoice` to prefetch one CPU model. The selected fusion judge is downloaded separately as part of the same command. Parakeet is cached through `onnx-asr`; Moonshine and SenseVoice use selective Hugging Face snapshots containing only their int8 ONNX model files and tokens; Transformers engines use the Hugging Face Hub cache. For disconnected inference, use `--offline` and the same `--model-cache PATH` used during prefetch. See [Offline model setup](../getting-started/offline-models.md) for the full procedure.
 
 ## At a glance
 
@@ -17,19 +17,20 @@ All registered ASR checkpoints can be prepared in advance with `uv run translate
 | `granite41` | `ibm-granite/granite-speech-4.1-2b` | Granite Speech 4.1 | Same Granite wrapper, alternate checkpoint | ROCm GPU, CPU fallback | 90 s |
 | `parakeet` | `nemo-parakeet-tdt-0.6b-v2` | Parakeet TDT transducer | `onnx-asr` + ONNX Runtime | CPU only | 20 s |
 | `kyutai` | `kyutai/stt-2.6b-en-trfs` | Kyutai streaming STT, run offline | Transformers + PyTorch | ROCm GPU, CPU fallback | Script default |
-| `funasr` | `FunAudioLLM/Fun-ASR-Nano-2512-hf` | Fun-ASR-Nano, English/Chinese/Japanese | Transformers 5.17+ | CPU supported; ROCm not validated | 30 s |
 | `nemotron` | `nvidia/nemotron-3.5-asr-streaming-0.6b` | Nemotron 3.5 ASR, 40 locales | Transformers 5.13+ | ROCm/CPU not model-tested | 30 s |
 | `qwen` | `Qwen/Qwen3-ASR-1.7B-hf` | Qwen3-ASR, 30 languages + 22 Chinese dialects | Transformers 5.13+ native | PyTorch ROCm/HIP, BF16 + SDPA; target unvalidated | 30 s |
 | `qwen06` (optional) | `Qwen/Qwen3-ASR-0.6B-hf` | Qwen3-ASR compact checkpoint, 30 languages | Transformers 5.13+ native | Same PyTorch ROCm/HIP + BF16 + SDPA adapter; target unvalidated | 30 s |
 | `distil` (optional) | `distil-whisper/distil-large-v3` | Distilled Whisper large-v3, English-only | Transformers + PyTorch | ROCm GPU, CPU fallback | 30 s |
+| `moonshine` (optional) | `csukuangfj/sherpa-onnx-moonshine-base-en-int8` | Moonshine Base English, int8 ONNX | sherpa-onnx | CPU only | 20 s |
+| `sensevoice` (optional) | `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` | SenseVoice Small, int8 ONNX; five languages | sherpa-onnx | CPU only | 30 s |
 
-The `qwen06` wrapper uses the same Qwen implementation and shared option support as `qwen`; its only model-specific differences are the checkpoint ID and output tag. The compact model is optional so the Qwen family does not receive an extra default vote.
+The `qwen06` wrapper uses the same Qwen implementation and shared option support as `qwen`; its only model-specific differences are the checkpoint ID and output tag. The compact model is optional so the Qwen family does not receive an extra default vote. Moonshine and SenseVoice are optional because their intended use is low-footprint CPU inference; they do not use or compete for the ROCm GPU.
 
 The hard chunk limit is a safety bound per inference call. The shared segmentation target defaults to 15 seconds; smaller targets generally produce finer transcript interleaving but require more model calls.
 
 ## Published Open ASR results
 
-The table below records the latest publicly surfaced Open ASR results for the active checkpoints and selected excluded candidates. VibeVoice-ASR is included only as benchmark context, not as a registered engine.
+The table below records the latest publicly surfaced Open ASR results for the active checkpoints and selected excluded candidates. No directly comparable Open ASR leaderboard aggregate is listed here for the compact Moonshine and SenseVoice CPU checkpoints. VibeVoice-ASR is included only as benchmark context, not as a registered engine.
 
 | Engine / checkpoint | Average WER | Published evaluation / snapshot | Notes |
 |---|---:|---|---|
@@ -38,7 +39,6 @@ The table below records the latest publicly surfaced Open ASR results for the ac
 | [Granite Speech 4.1 2B](https://huggingface.co/ibm-granite/granite-speech-4.1-2b) | 5.33% | Model-card evaluation, 23 Apr 2026 | Earlier leaderboard snapshot; not the same nine-set v1.15.0 protocol |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | 6.43% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
 | [Kyutai STT 2.6B](https://huggingface.co/kyutai/stt-2.6b-en) | 6.40% | Model-card Open ASR evaluation | Published mean WER; the model card identifies the leaderboard evaluation |
-| [Fun-ASR-Nano 2512](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512-hf) | 7.76% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
 | [VibeVoice-ASR](https://huggingface.co/microsoft/VibeVoice-ASR-HF) | 7.77% | Model-card evaluation, 2 Mar 2026 | Earlier eight-set average |
 | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | 7.88% | Open ASR English short-form results, 2026 | Published leaderboard CSV result |
 | [Distil-Whisper large-v3](https://huggingface.co/distil-whisper/distil-large-v3) (optional) | — | No directly comparable current aggregate located | The model card reports separate short-/long-form evaluations and says it is within 0.2 WER points of Whisper on the ESB benchmark; those are not a substitute for a matching Open ASR aggregate |
@@ -57,8 +57,7 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 | Granite Speech 5.0 | 4.52.1 | Native Transformers implementation |
 | Granite Speech 4.1 base | 4.52.1 | This registry uses the base 4.1 checkpoint, not the newer 4.1 Plus checkpoint |
 | Kyutai STT 2.6B | 4.53.0 | Native Transformers implementation |
-| Fun-ASR-Nano HF export | 5.17.0 | The native checkpoint is not supported by 5.16.1; upstream quickstart also tests with PyTorch 2.10.0 |
-| Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
+| | Nemotron 3.5 ASR | 5.13.0 | Native RNNT model implementation |
 | Parakeet TDT v2 in this project | Not applicable | Runs through ONNX Runtime, not Transformers |
 | Qwen3-ASR 1.7B HF | 5.13.0 | Native Transformers model and processor; the project minimum is 5.17.0 |
 
@@ -93,6 +92,28 @@ Sources: [Hugging Face Open ASR Leaderboard repository and evaluation protocol](
 - **Vocabulary:** The native Transformers processor accepts both a free-form `prompt` and a `keywords` list. The shared `.dictionary` terms are passed as contextual prompt text and parsed into the native keyword list.
 - **Timestamps:** The HF export omits the native CTC branch, so this wrapper returns text without model-native word/character timestamps. The common segmentation boundaries still place each chunk in the merged transcript.
 - **Runtime qualification:** Upstream's current native quickstart specifies Transformers 5.17.0 and PyTorch 2.10.0. The project has not validated this checkpoint on ROCm or with its existing PyTorch wheel; treat GPU support as unverified until tested locally.
+
+## Moonshine Base — `moonshine` (optional, CPU-only)
+
+- **Checkpoint:** [`csukuangfj/sherpa-onnx-moonshine-base-en-int8`](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8), the quantized English Moonshine Base model.
+- **Code:** `scripts/moonshine_pipeline.py`.
+- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_moonshine()`.
+- **Device:** CPU only by design. It does not load PyTorch or use the AMD GPU. This follows Moonshine's documented on-device/edge runtime approach.
+- **Input and output:** The common pipeline provides 16 kHz mono chunks; sherpa-onnx accepts the waveform and returns text for the chunk.
+- **Options:** Only `--threads` is applied. The checkpoint is English-only and has no vocabulary-prompt interface.
+- **Offline:** The downloader fetches only `preprocess.onnx`, the int8 encoder/decoders and `tokens.txt`; the adapter uses local cache-only loading when `--offline` is set.
+- **Selection:** Optional (`--engines moonshine`) to keep CPU inference out of the default workload and default fusion vote count.
+
+## SenseVoice Small — `sensevoice` (optional, CPU-only)
+
+- **Checkpoint:** [`csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17), the int8 ONNX export of SenseVoice Small.
+- **Code:** `scripts/sensevoice_pipeline.py`.
+- **Runtime:** `sherpa-onnx` with ONNX Runtime; the adapter calls `OfflineRecognizer.from_sense_voice()` with inverse text normalization enabled.
+- **Languages:** English, Mandarin Chinese, Cantonese, Japanese and Korean. Use `--language auto` for automatic selection or `--language en|zh|yue|ja|ko` to specify one.
+- **Device:** CPU only by design. It is not a PyTorch model and does not use the AMD GPU.
+- **Options:** Supports `--language` and `--threads`; it does not accept the shared vocabulary dictionary or prompt.
+- **Offline:** The downloader fetches only the 239 MB `model.int8.onnx` and `tokens.txt`, not the roughly 938 MB full-precision ONNX model. The adapter uses local cache-only loading when `--offline` is set.
+- **Selection:** Optional (`--engines sensevoice`); its compact CPU runtime is useful as an independent multilingual candidate, but its supported language set is narrower than Whisper's.
 
 ## Qwen3-ASR 0.6B — `qwen06` (optional)
 
@@ -171,6 +192,10 @@ Granite is prompt-conditioned, so prompt wording is part of the input and can af
 Fusion benefits from different systems making different errors. Different architectures, training data and decoding implementations can supply genuinely different candidate readings. Several similar checkpoints can still help, but correlated errors reduce the value of another vote.
 
 Published benchmark WER is not a guarantee for your workload. Screen-reader speech, technical terms, names and room acoustics differ from benchmark datasets. Use [Comparing engines](comparing.md) with a manually checked reference to evaluate your recordings.
+
+## Fun-ASR-Nano removed from the registry
+
+The previous `funasr` adapter used `FunAudioLLM/Fun-ASR-Nano-2512-hf` (800M parameters). In the target workload it produced repeated fragments such as “one one one two two,” so it has been removed from the registry and model downloader rather than included as a default fusion vote. The alternative `Fun-ASR-MLT-Nano-2512` checkpoint is also 800M parameters, so it is not a larger-capacity replacement. The upstream model family lists a 7.7B Fun-ASR model, but it is not the same public native Transformers checkpoint and is not a suitable fit for the current 8 GB GPU target. No Fun-ASR engine is currently supported by this project.
 
 ## Other candidates evaluated
 
