@@ -31,7 +31,7 @@ The Python application registers eleven speech-recognition engines: seven core e
 | Preprocess | Extract the microphone and screen-reader streams as 16 kHz mono WAV files; optionally remux MKV to MP4 without re-encoding | `<recording>/audio/mic.wav`, `nvda.wav` |
 | Transcribe | Run selected engines sequentially, one process per engine | `<recording>/<engine>/` |
 | Compare | Calculate reference accuracy when ground truth exists, otherwise inter-engine disagreement | `compare.md`, `compare.json` |
-| Fuse | Align words, vote on disagreements, optionally invoke the constrained LLM judge | `<name>.final.txt`, `<name>.final.srt`, `final/decisions.json` |
+| Fuse | Deterministically filter suspicious segments before alignment, vote on disagreements, optionally invoke the constrained LLM judge, then validate fused segments again | `<name>.final.txt`, `<name>.final.srt`, `final/decisions.json`, `excluded_lines.json` |
 
 The default OBS mapping is zero-based: stream 0 is the playback mix and is not decoded; stream 1 is the microphone; stream 2 is desktop/screen-reader audio. If your recording has a different layout, change `--mic-track` and `--nvda-track`.
 
@@ -60,7 +60,8 @@ These are the seven default engines registered for `translate`. Four additional 
 - **Speech-focused chunks.** An energy-based detector removes long quiet regions and packs speech into model-sized chunks.
 - **Fault isolation.** Engines run in separate processes. A failed engine normally does not prevent later engines from running.
 - **Resume support.** Completed outputs are skipped when their completion marker is newer than the source. Use `--force` to redo work.
-- **Auditable fusion.** Every disagreement, candidate reading, vote and decision is recorded in JSON.
+- **Auditable fusion and filtering.** Every disagreement, candidate reading, vote and decision is recorded in JSON. Deterministic pre-fusion and post-fusion exclusions are recorded in `excluded_lines.json`.
+- **Independent hallucination filter.** Fixed text-pattern checks run before LLM judging and again after fusion; they do not load or call an LLM.
 - **No invented fusion text.** The judge can select an engine's candidate reading; it cannot author a new transcript passage.
 
 ## Choose a guide by task
