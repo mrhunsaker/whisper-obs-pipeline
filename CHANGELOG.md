@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Independent deterministic hallucination filtering before candidate alignment/voting/LLM judging and after fusion, with repeated-character, repeated-word, repeated-phrase and dense dictionary-echo criteria; writes `excluded_lines.json` and adds a conditional manual-review warning to the final TXT.
+- Documentation of the deterministic filter's criteria, two-pass flow, audit schema, and warning policy across the README, pipeline, fusion, output, configuration, FAQ and troubleshooting guides.
 - Mermaid flow diagrams for end-to-end orchestration, runtime/backend boundaries, and independent transcript-fusion decisions.
 - Optional CPU-only Moonshine Base English and SenseVoice Small engines through sherpa-onnx, using int8 ONNX checkpoints, selective model prefetch, and strict offline cache loading.
 - Optional native Transformers Qwen3-ASR 0.6B (`Qwen/Qwen3-ASR-0.6B-hf`) using the shared ROCm/HIP BF16 + SDPA adapter; included in selective/all-engine model prefetch and strict offline loading.
