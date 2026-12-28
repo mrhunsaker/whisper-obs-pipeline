@@ -428,6 +428,8 @@ def inputs_newest(src: Path, tags: list[str]) -> float:
             p = layout.find_engine_json(src, t, kind)
             if p:
                 m = max(m, p.stat().st_mtime)
+    if common.DEFAULT_DICTIONARY.is_file():
+        m = max(m, common.DEFAULT_DICTIONARY.stat().st_mtime)
     return m
 
 
@@ -488,6 +490,9 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
             log(f"{src.name} [{labels[kind]}]: continuing with remaining tracks")
 
     if not labelled:
+        common._write_atomic(exclusions_path, json.dumps(
+            {"recording": src.name, "detector": "deterministic-v1", "excluded_lines": exclusions},
+            ensure_ascii=False, indent=2))
         if track_errors:
             common._write_atomic(final_dir / "decisions.json", json.dumps(
                 {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
