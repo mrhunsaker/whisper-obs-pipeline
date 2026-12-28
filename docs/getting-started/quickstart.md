@@ -106,7 +106,10 @@ demo-one/
   final/decisions.json        audit of disagreement decisions
   compare.md                  human-readable comparison
   compare.json                machine-readable comparison
+  excluded_lines.json         deterministic hallucination-filter audit
 ```
+
+Fusion runs a deterministic hallucination filter before voting/judging and again after fusion, even when `--no-llm` is used. It excludes segments with long repeated-character runs, repeated words or phrases, or dense dictionary echoes. Review `excluded_lines.json` for every exclusion. If the post-fusion pass removes a segment, the final TXT begins with a manual-review warning; the SRT does not. See [Fusing transcripts](../guide/fusion.md) for exact thresholds and warning behavior.
 
 Read [Output files](../guide/outputs.md) for the full directory tree and [Fusing transcripts](../guide/fusion.md) to understand how final words are selected.
 
@@ -132,7 +135,7 @@ uv run translate ~/Videos/recordings --dictionary ~/terms/project-vocabulary.txt
 uv run translate ~/Videos/recordings --engines distil
 ```
 
-A dictionary is a spelling/context hint, not a guarantee that a model will recognize every term.
+A dictionary is a spelling/context hint, not a guarantee that a model will recognize every term. The root `.dictionary` also supplies terms to the independent fusion filter's dense dictionary-echo rule; a custom `--dictionary` or `--prompt` override changes the ASR hint, not the filter's root dictionary.
 
 ## Common variations
 
