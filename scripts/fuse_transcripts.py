@@ -49,6 +49,7 @@ from rapidfuzz.distance import Levenshtein
 import common
 import engines
 import layout
+import hallucination_filter
 from textnorm import Unit, units_from_segments
 
 JUDGES = {
@@ -83,17 +84,24 @@ class Cand:
         return [u.norm for u in self.units]
 
 
-def load_candidate(src: Path, tag: str, kind: str) -> Optional[Cand]:
+def load_candidate(src: Path, tag: str, kind: str, exclusions: list[dict]) -> Optional[Cand]:
     path = layout.find_engine_json(src, tag, kind)
     if path is None:
         return None
     data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    segs = []
+    raw_segs = []
     for s in data.get("transcription", []):
         text = " ".join(s.get("text", "").split())
         if text and not common.ANNOTATION.match(text):
             off = s["offsets"]
-            segs.append((int(off["from"]), int(off["to"]), text))
+            raw_segs.append((int(off["from"]), int(off["to"]), text))
+    flagged = hallucination_filter.inspect_segments(raw_segs, common.DEFAULT_DICTIONARY)
+    segs = []
+    for i, item in enumerate(raw_segs):
+        if i in flagged:
+            exclusions.append({"stage": "pre_fusion", "track": kind, "engine": tag, **flagged[i]})
+        else:
+            segs.append(item)
     units = units_from_segments([t for _, _, t in segs])
     if not units:
         return None
@@ -420,6 +428,8 @@ def inputs_newest(src: Path, tags: list[str]) -> float:
             p = layout.find_engine_json(src, t, kind)
             if p:
                 m = max(m, p.stat().st_mtime)
+    if common.DEFAULT_DICTIONARY.is_file():
+        m = max(m, common.DEFAULT_DICTIONARY.stat().st_mtime)
     return m
 
 
@@ -430,24 +440,40 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
     hints = {"mic": args.hint_mic, "nvda": args.hint_nvda}
     final_dir = layout.rec_dir(src) / "final"
 
-    if (not args.force and layout.final_txt(src).is_file()
-            and layout.final_txt(src).stat().st_mtime >= inputs_newest(src, tags)):
+    exclusions_path = layout.rec_dir(src) / "excluded_lines.json"
+    if (not args.force and exclusions_path.is_file() and layout.final_txt(src).is_file()
+            and layout.final_txt(src).stat().st_mtime >= inputs_newest(src, tags)
+            and exclusions_path.stat().st_mtime >= inputs_newest(src, tags)):
         log(f"skipping (final is up to date): {src.name}")
         return None
 
     labelled, decisions, track_errors = [], {}, {}
+    exclusions: list[dict] = []
+    post_findings: list[dict] = []
     final_dir.mkdir(parents=True, exist_ok=True)
     for kind in layout.KINDS:
         try:
-            cands = [c for c in (load_candidate(src, t, kind) for t in tags) if c is not None]
+            cands = [c for c in (load_candidate(src, t, kind, exclusions) for t in tags) if c is not None]
             if not cands:
                 log(f"{src.name} [{labels[kind]}]: no engine output found, skipping this track")
                 continue
             log(f"{src.name} [{labels[kind]}]: fusing {len(cands)} engine(s): {', '.join(c.tag for c in cands)}")
             segs, rep = fuse_track(cands, get_judge() if not args.no_llm else None, hints[kind], rank,
                                    args.min_conf, args.judge_all, args.context_words, args.max_options)
+            # A second deterministic pass checks the fused output independently of the judge.
+            flagged = hallucination_filter.inspect_segments(segs, common.DEFAULT_DICTIONARY)
+            if flagged:
+                keep = []
+                for i, item in enumerate(segs):
+                    if i in flagged:
+                        post_findings.append({"stage": "post_fusion", "track": kind, **flagged[i]})
+                        exclusions.append({"stage": "post_fusion", "track": kind, **flagged[i]})
+                    else:
+                        keep.append(item)
+                segs = keep
+            rep["post_validation_removed"] = len(flagged)
             log(f"{src.name} [{labels[kind]}]: {len(rep.get('regions', []))} disagreement region(s) "
-                f"{dict(rep['counts'])}")
+                f"{dict(rep['counts'])}; post-validation removed {len(flagged)} suspicious segment(s)")
             meta = {"label": labels[kind], "fused_from": rep["engines"],
                     "judge": None if args.no_llm else args.judge_id, "counts": rep["counts"]}
             common._write_atomic(layout.engine_json(src, "final", kind),
@@ -464,6 +490,9 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
             log(f"{src.name} [{labels[kind]}]: continuing with remaining tracks")
 
     if not labelled:
+        common._write_atomic(exclusions_path, json.dumps(
+            {"recording": src.name, "detector": "deterministic-v1", "excluded_lines": exclusions},
+            ensure_ascii=False, indent=2))
         if track_errors:
             common._write_atomic(final_dir / "decisions.json", json.dumps(
                 {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
@@ -478,6 +507,14 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
     common.write_merged(final_dir, src.stem, labelled)
     for ext, dst in (("txt", layout.final_txt(src)), ("srt", layout.final_srt(src))):
         common._write_atomic(dst, layout.engine_merged(src, "final", ext).read_text(encoding="utf-8"))
+    if post_findings:
+        warning = ("[HALLUCINATION FILTER WARNING: post-fusion validation found suspicious "
+                   "transcript line(s). Review excluded_lines.json before relying on this transcript.]\n\n")
+        current = layout.final_txt(src).read_text(encoding="utf-8")
+        common._write_atomic(layout.final_txt(src), warning + current)
+    common._write_atomic(exclusions_path, json.dumps(
+        {"recording": src.name, "detector": "deterministic-v1", "excluded_lines": exclusions},
+        ensure_ascii=False, indent=2))
     decision_data = {"recording": src.name, "judge": None if args.no_llm else args.judge_id,
                      "min_conf": args.min_conf, "tracks": decisions}
     if track_errors:

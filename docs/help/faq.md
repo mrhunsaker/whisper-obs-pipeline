@@ -56,6 +56,12 @@ Use `ffmpeg -i file.mkv` to inspect the stream list first.
 
 Parakeet uses `onnx-asr` and ONNX Runtime; Moonshine and SenseVoice use `sherpa-onnx`. These are separate CPU inference paths and do not load PyTorch models onto the ROCm GPU. Moonshine and SenseVoice are included specifically as compact mobile/edge-oriented models. Other PyTorch engines can use ROCm where available.
 
+## What does the deterministic hallucination filter remove?
+
+Fusion applies a fixed-pattern detector before alignment/voting/LLM judging and again after fusion. It is independent of the judge model and remains active with `--no-llm`. It currently excludes a transcript segment when it contains a character repeated at least 12 times consecutively, a word repeated at least four times consecutively, a 2–6-token phrase repeated at least three times consecutively, or a dense dictionary echo (at least 8 distinct root-`.dictionary` terms, at least 65% of tokens matching dictionary terms, and either 18 or more tokens or at least 3 commas/semicolons).
+
+The pre-fusion pass prevents flagged text from contributing to candidate alignment, votes or judge options. The post-fusion pass removes any remaining matches from the fused output. Both are recorded in `<recording>/excluded_lines.json`. A post-fusion exclusion adds a warning to the top of the final TXT; pre-fusion-only exclusions do not. The SRT is never prefixed with the warning. These are conservative text-pattern checks, not semantic verification, so inspect the audit and restore genuine speech if necessary. See [Fusion filtering](../guide/fusion.md#deterministic-hallucination-filter).
+
 ## Does the LLM write or rewrite transcript text?
 
 No. By default the judge is used only when a region has no strict majority. It sees surrounding context and the alternative strings produced by the ASR engines, then scores option letters from its next-token probabilities. It cannot invent a new passage. With `--judge-all`, it may review disagreement regions even when one candidate has a strict majority.
@@ -78,7 +84,7 @@ Many wrappers accept `--model-id`. The replacement must be compatible with the w
 
 ## What are the final files?
 
-`<name>.final.txt` is a plain labelled transcript, and `<name>.final.srt` is the corresponding timed caption file. Intermediate model JSON, per-engine TXT/SRT, comparison reports and the fusion audit are stored in the folder named after the recording. See [Output files](../guide/outputs.md).
+`<name>.final.txt` is a plain labelled transcript, and `<name>.final.srt` is the corresponding timed caption file. Intermediate model JSON, per-engine TXT/SRT, comparison reports and the fusion audit are stored in the folder named after the recording. See [Output files](../guide/outputs.md), including `excluded_lines.json` and the conditional final-TXT warning.
 
 ## Does this replace whisper.cpp?
 

@@ -36,6 +36,7 @@ demo/
     decisions.json               audit of every disagreement region
   compare.md                     readable comparison report
   compare.json                   machine-readable comparison report
+  excluded_lines.json            deterministic hallucination-filter audit
 ```
 
 Only the engine directories for which output was requested and successfully written will exist. The Python `translate` command registers eleven ASR engines: seven default engines and four optional engines (`distil`, `qwen06`, `moonshine` and `sensevoice`). The separate whisper.cpp Bash script has a different output layout; see [The whisper.cpp shell script](shell-script.md).
@@ -46,6 +47,8 @@ Only the engine directories for which output was requested and successfully writ
 |---|---|
 | `<name>.final.txt` | Plain text, one line per timed segment: `[MRH] words` or `[NVDA] words`. |
 | `<name>.final.srt` | Same labelled text in numbered SubRip cues with `HH:MM:SS,mmm` timestamps. |
+
+When post-fusion validation removes a suspicious segment, `<name>.final.txt` begins with a `[HALLUCINATION FILTER WARNING: ...]` manual-review notice. The notice is TXT-only; it is not part of the SRT or fused per-track JSON.
 
 The final TXT and SRT contain both sources interleaved by cue start time. If two segments begin at the same time, the microphone stream is ordered before the screen-reader stream, matching the shared merge rule.
 
@@ -73,6 +76,12 @@ The `final/` directory contains per-track fused JSON and merged TXT/SRT files. `
 The audit is intended to make human review targeted. Pay particular attention to `llm` and `fallback-plurality` decisions, and to any regions where the candidate strings are long or semantically important.
 
 If one track fails during fusion but the other succeeds, the successful track's JSON and merged output are preserved. `decisions.json` then includes a top-level `track_errors` object keyed by `mic` or `nvda`, with the exception type and message. The top-level final TXT/SRT contain only the successfully fused track and are therefore partial. The pipeline logs this explicitly and returns a nonzero status; do not treat a partial final as a complete two-track transcript. If neither track succeeds, the error record is still written to `final/decisions.json` when possible, but no final merged transcript is produced.
+
+## Deterministic filter audit
+
+`excluded_lines.json` is written beside `compare.json` and `compare.md`. It records each removed segment with its `stage` (`pre_fusion` or `post_fusion`), `track`, `engine` when the source was an individual engine, `start_ms`, `end_ms`, original `text`, and `reasons`. It is written even when the exclusion list is empty. Pre-fusion exclusions cannot contribute to alignment, voting or LLM judging. Post-fusion exclusions are removed from the final fused output. Only post-fusion exclusions trigger the warning at the top of the final TXT.
+
+The detector uses fixed text patterns and the repository-root `.dictionary`; it is independent of the LLM judge and still runs with `--no-llm`. It is not a semantic truth detector. Review exclusions in this file and manually restore genuine speech if a repetitive or dictionary-heavy utterance was incorrectly flagged.
 
 ## Comparison outputs
 

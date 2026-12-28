@@ -42,7 +42,7 @@ ARIA
 WebAIM
 ```
 
-Blank lines and lines whose first non-space character is `#` are ignored. Remaining terms are joined into a comma-separated prompt. The dictionary supplies spelling/context hints; it is not a command or instruction to the model.
+Blank lines and lines whose first non-space character is `#` are ignored. Remaining terms are joined into a comma-separated prompt. The dictionary supplies spelling/context hints; it is not a command or instruction to the model. The fusion stage also reads the repository-root `.dictionary` for its independent deterministic hallucination filter. A dense list-like segment containing at least 8 distinct dictionary terms, at least 65% dictionary-token coverage, and either at least 18 tokens or at least 3 commas/semicolons is classified as a `dictionary_echo` and excluded. A single dictionary word in ordinary speech does not trigger this rule. The filter currently reads the repository-root `.dictionary`; `--prompt` and `--dictionary PATH` prompt overrides do not change the detector's dictionary source.
 
 - `--prompt "term one, term two"` overrides the dictionary for that invocation.
 - `--dictionary PATH` selects another dictionary file.

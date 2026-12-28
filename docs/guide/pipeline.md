@@ -19,8 +19,13 @@ flowchart TD
   J -->|Yes| E
   J -->|No| K[Compare outputs]
   K --> L[Write compare.md and compare.json]
-  L --> M[Fuse mic and NVDA independently]
-  M --> N[Write final TXT/SRT and decisions.json]
+  L --> M[Pre-fusion deterministic filter on each engine segment]
+  M --> N[Align, vote and optionally judge filtered candidates]
+  N --> O[Post-fusion deterministic filter]
+  O --> P[Write final TXT/SRT, decisions.json and excluded_lines.json]
+  P --> Q{Post-fusion exclusion?}
+  Q -->|Yes| R[Add manual-review warning to final TXT]
+  Q -->|No| S[Final TXT without warning]
 ```
 
 The default stages are `preprocess,transcribe,compare,fuse`. A folder is scanned non-recursively. Supported inputs are MKV, MP4, MOV, WEBM, M4A, MP3, AAC, FLAC, OGG and OPUS. A same-stem MP4 next to an MKV is treated as the MKV playback remux and skipped as a duplicate.
@@ -99,12 +104,15 @@ A reference for each track can be placed at `<name>/ref.mic.txt` and `<name>/ref
 
 The judge is constrained to score the candidate option letters; it cannot create new transcript words. If its winning probability is below `--min-conf`, plurality and then the priority order resolve the region. The output is reassembled using the best-formatted engine for punctuation/capitalization and the engine with the most segments for timing.
 
+Before fusion alignment, every selected engine segment is checked by the deterministic hallucination filter. Segments matching a high-confidence pattern are excluded and cannot vote or be shown to the judge. After voting/judging, the fused segments are checked again; matches are removed before output. Both passes are independent of the LLM and run with `--no-llm`.
+
 Outputs:
 
 - `<name>.final.txt` — final labelled transcript.
 - `<name>.final.srt` — matching SubRip captions.
 - `<name>/final/<name>.mic.json` and `<name>.nvda.json` — per-track fused JSON.
 - `<name>/final/decisions.json` — audit trail of disagreement regions and decisions.
+- `<name>/excluded_lines.json` — audit trail of filter exclusions and reasons, beside the comparison reports.
 
 Read [Fusing transcripts](fusion.md) for the algorithm and its limitations.
 
@@ -175,7 +183,7 @@ flowchart TD
 | Preprocess | Source media and configured stream indices | Probes streams; extracts mic and screen-reader audio; optional remux | Reusable audio WAVs and media metadata |
 | Transcribe | WAVs, engine selection, model cache | Segments speech; runs each selected engine in its own subprocess | Engine-specific JSON/TXT/SRT; one engine failure is recorded and later engines continue unless stopped |
 | Compare | Engine outputs and optional reference text | Computes WER/CER with reference or disagreement without one | `compare.md` and `compare.json` |
-| Fuse | Per-engine word/timing outputs and judge configuration | Fuses each track independently and records each disagreement decision | Final TXT/SRT and `final/decisions.json`; successful companion track is retained if one track fails |
+| Fuse | Per-engine word/timing outputs and judge configuration | Filters suspicious segments before alignment/judging, fuses each track, then filters fused segments again | Final TXT/SRT, `final/decisions.json`, and `excluded_lines.json`; post-fusion findings add a warning to final TXT |
 | Resume | Existing completion markers and source metadata | Skips outputs that are current | Use `--force` after changing upstream inputs or processing behavior |
 
 The diagram is a control-flow overview, not a promise that every optional stage runs for every invocation. `--steps` can select stages; omitted stages do not get implicitly re-run. The orchestrator's stage order remains preprocess, transcribe, compare, fuse.
