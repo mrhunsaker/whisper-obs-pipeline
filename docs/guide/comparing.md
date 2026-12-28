@@ -38,6 +38,8 @@ When no reference is present, the report measures differences among engines:
 
 Agreement is not accuracy. All engines can make the same mistake, and related models may share systematic errors. A reference is required to estimate correctness.
 
+Comparison runs before fusion's deterministic hallucination filter. Therefore, `compare.md` and `compare.json` describe the original per-engine outputs, including any repetitive artifacts. Fusion exclusions are recorded separately in `<recording>/excluded_lines.json`; see [Fusing transcripts](fusion.md) for the exact filter rules.
+
 ## Normalization
 
 Comparison uses the same word normalization as fusion: case and punctuation are ignored, hyphens are joined, selected spelling variants are folded together, and integers from 0 through 99 are converted to words. Annotation-only segments such as `[BLANK_AUDIO]` are excluded. See [the fusion algorithm](fusion.md#algorithm) for the normalization and alignment context.
