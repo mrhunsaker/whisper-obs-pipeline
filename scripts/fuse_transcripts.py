@@ -509,7 +509,7 @@ def fuse_recording(src: Path, args, get_judge) -> Optional[dict]:
         common._write_atomic(dst, layout.engine_merged(src, "final", ext).read_text(encoding="utf-8"))
     if post_findings:
         warning = ("[HALLUCINATION FILTER WARNING: post-fusion validation found suspicious "
-                   "transcript line(s). Review excluded_lines.json before relying on this transcript.]\\n\\n")
+                   "transcript line(s). Review excluded_lines.json before relying on this transcript.]\n\n")
         current = layout.final_txt(src).read_text(encoding="utf-8")
         common._write_atomic(layout.final_txt(src), warning + current)
     common._write_atomic(exclusions_path, json.dumps(
