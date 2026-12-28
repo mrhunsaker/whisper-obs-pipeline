@@ -60,11 +60,16 @@ Find the message or symptom in the first column. Messages are quoted as the scri
 
 ## Fusion and comparison
 
+The deterministic hallucination filter runs on all fusion executions, regardless of `--judge` selection or `--no-llm`. It is not configurable through a CLI switch. See [Fusion filtering](../guide/fusion.md#deterministic-hallucination-filter) for thresholds and warning behavior.
+
 | Message or symptom | Cause and fix |
 |---|---|
 | `no engine output found, skipping this track` | None of the selected engines produced files for that track. Check `--engines` and the engine folders |
 | Fusion reports a failed mic/NVDA track but still writes final TXT/SRT | This is an intentional partial result: the companion track fused successfully and was preserved. Inspect `final/decisions.json` → `track_errors`; fix the underlying engine JSON/alignment issue and rerun `--steps fuse --force`. The command returns nonzero so automation can detect the partial result. |
 | `only one engine had output for this track: copied unchanged` (in `decisions.json`) | Fusion needs at least two engines; three or more is much better |
+| Final TXT starts with `HALLUCINATION FILTER WARNING` | Post-fusion deterministic validation removed one or more suspicious segments. Inspect `<recording>/excluded_lines.json` entries with `stage: post_fusion`; each includes timestamps, text and reason codes. If a segment is genuine repetitive speech, manually restore it after reviewing the recording. The warning is intentional and is not inserted into the SRT. |
+| A phrase is missing from the fused transcript | Check `excluded_lines.json` for a matching `pre_fusion` or `post_fusion` entry. Pre-fusion entries identify the source engine; post-fusion entries identify the fused track. The filter uses fixed patterns and can occasionally match genuine repetition. |
+| `excluded_lines.json` is empty | No segment matched the current deterministic rules. This does not prove the transcript is free of hallucinations. |
 | Final transcript equals one engine's text | Only one engine had output, or all agree |
 | Many `llm` and `fallback-plurality` decisions | The engines disagree a lot, or there are only two or three of them. Add engines, or review those regions in `decisions.json` |
 | `nothing to compare yet` | Fewer than two engines have output for the recording |
