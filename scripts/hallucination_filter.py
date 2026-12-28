@@ -4,11 +4,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-_TOKEN = re.compile(r"[\\w']+", re.UNICODE)
-_CHAR_RUN = re.compile(r"(.)\\1{11,}", re.UNICODE)
-_WORD_RUN = re.compile(r"\\b([\\w']+)(?:[\\s,;:.-]+\\1){3,}\\b", re.IGNORECASE)
+_TOKEN = re.compile(r"[\w']+", re.UNICODE)
+_CHAR_RUN = re.compile(r"(.)\1{11,}", re.UNICODE)
+_WORD_RUN = re.compile(r"\b([\w']+)(?:[\s,;:.-]+\1){3,}\b", re.IGNORECASE)
 _PHRASE_RUN = re.compile(
-    r"\\b((?:[\\w']+[\\s,;:.-]+){1,5}[\\w']+)(?:[\\s,;:.-]+\\1){2,}\\b",
+    r"\b((?:[\w']+[\s,;:.-]+){1,5}[\w']+)(?:[\s,;:.-]+\1){2,}\b",
     re.IGNORECASE,
 )
 
