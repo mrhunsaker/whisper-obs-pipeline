@@ -58,7 +58,7 @@ This program does not diarize a mixed waveform. The two sources must already be 
 1. **Preprocess:** ffmpeg extracts the selected tracks as mono 16 kHz WAV files and can remux MKV to MP4 without re-encoding.
 2. **Transcribe:** seven default ASR engines process the same WAVs by default, sequentially in separate subprocesses. Optional Distil-Whisper, Qwen3-ASR 0.6B, Moonshine and SenseVoice can be selected explicitly.
 3. **Compare:** calculate WER/CER against reference text when supplied; otherwise measure inter-engine disagreement.
-4. **Fuse:** align words, accept consensus and strict-majority readings, and use a constrained language model when no strict majority exists.
+4. **Fuse:** first filter suspicious engine segments deterministically, then align and vote; use a constrained language model only when no strict majority exists, and run a second deterministic check on the fused result.
 
 The fusion judge can only select one of the candidate strings produced by the ASR engines. It cannot write new transcript text. All disagreement regions and decisions are saved in an audit JSON file. If one track fails during fusion, a successfully fused companion track is retained as a partial final; `final/decisions.json` records `track_errors`, and the run still exits non-zero.
 
@@ -150,7 +150,11 @@ See [Output files](docs/guide/outputs.md) and [File formats](docs/reference/form
 
 The two tracks are fused separately. Words are normalized, aligned to a medoid transcript, and grouped into disagreement regions. Each engine votes once per region. A strict majority wins. If no reading has more than half of the votes, the default judge (`ibm-granite/granite-4.0-micro`) scores the candidate readings. If its best option is below `--min-conf`, plurality and the configured engine priority resolve the region.
 
-A deterministic hallucination filter runs independently of the LLM judge. Before alignment and voting, it removes high-confidence artifacts from each engine's candidate segments (long repeated characters, repeated words/phrases, and dense dictionary-echo dumps). After fusion, it scans the fused segments again and removes any remaining matches. Both stages are recorded in `<recording>/excluded_lines.json`; when post-fusion findings occur, the final TXT begins with a manual-review warning. The SRT is not prefixed with that warning. The detector uses the repository-root `.dictionary` and does not require an LLM, so it also runs with `--no-llm`.
+A deterministic hallucination filter runs independently of the LLM judge. Before alignment and voting, it removes high-confidence artifacts from each engine's candidate segments. After fusion, it scans fused segments again and removes remaining matches. Both stages are recorded in `<recording>/excluded_lines.json`; a post-fusion finding adds a manual-review warning to the top of the final TXT. The SRT is not prefixed with that warning. The detector uses the repository-root `.dictionary` and runs even with `--no-llm`.
+
+**Filtering criteria:** a segment is excluded when it contains (1) the same character at least 12 times consecutively; (2) the same token at least four times consecutively; (3) the same 2–6-token phrase at least three times consecutively; or (4) a dense dictionary echo with at least 8 distinct dictionary terms, at least 65% dictionary-token coverage, and either at least 18 tokens or at least 3 commas/semicolons. A single dictionary term in normal speech is not enough. Checks are per segment and are pattern-based, not semantic. Review the audit because genuine repetitive speech can occasionally match a rule.
+
+**Warning policy:** pre-fusion-only exclusions are listed in `excluded_lines.json` but do not add a transcript warning. If post-fusion validation removes one or more segments, the final `.txt` starts with: `[HALLUCINATION FILTER WARNING: post-fusion validation found suspicious transcript line(s). Review excluded_lines.json before relying on this transcript.]` The warning is TXT-only; excluded segments are not included in final TXT/SRT or fused track JSON.
 
 Fusion cannot detect errors shared by every engine or subtle semantic hallucinations that do not match deterministic patterns. Two engines produce ties on every disagreement; three or more independent engines are more useful. Final timestamps are inherited from the engine with the most segments, not from a forced aligner. Review important output against the source recording.
 
@@ -210,20 +214,27 @@ The downloader must finish successfully before disconnecting. It reports cached 
 
 ```mermaid
 flowchart TD
-  A[OBS recording with isolated mic and desktop audio] --> B[Discover media and inspect streams]
-  B --> C[FFmpeg extracts mic.wav and nvda.wav]
-  C --> D[Speech activity detection and chunking]
-  D --> E[Selected ASR engines run in isolated subprocesses]
-  E --> F[Per-engine JSON, TXT and SRT]
-  F --> G[Compare engines or reference transcript]
-  G --> H[Align words and form disagreement regions]
-  H --> I{Strict majority?}
-  I -->|Yes| J[Accept majority candidate]
-  I -->|No| K[Optional constrained LLM judge selects a candidate]
-  K --> L[Fallback to plurality and engine priority if needed]
-  J --> M[Audit decisions and merge labelled tracks]
-  L --> M
-  M --> N[Final TXT and SRT]
+  A[OBS recording] --> B[Preprocess isolated mic and NVDA tracks]
+  B --> C[Run selected ASR engines]
+  C --> D[Write per-engine transcript JSON]
+  D --> E[Deterministic pre-fusion scan per engine segment]
+  E --> F{Matches a filter criterion?}
+  F -->|Yes| G[Exclude segment and audit it]
+  F -->|No| H[Keep candidate segment]
+  G --> I[Build filtered engine candidates]
+  H --> I
+  I --> J[Align candidates and vote on disagreements]
+  J --> K{No strict majority or judge-all?}
+  K -->|Yes, judge enabled| L[LLM scores existing candidate options]
+  K -->|No| M[Use majority or plurality/priority]
+  L --> N[Construct fused mic and NVDA tracks]
+  M --> N
+  N --> O[Deterministic post-fusion scan]
+  O --> P{Any suspicious fused segments?}
+  P -->|Yes| Q[Remove and audit; prepend warning to final TXT]
+  P -->|No| R[Keep output; no warning]
+  Q --> S[Write final TXT/SRT, decisions.json and excluded_lines.json]
+  R --> S
 ```
 
 The diagram describes the normal application path. Preprocessing, transcription, comparison and fusion can also be selected independently with `--steps`; see [How the pipeline works](docs/guide/pipeline.md) and [Fusing transcripts](docs/guide/fusion.md).
