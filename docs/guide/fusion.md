@@ -12,9 +12,62 @@ It writes:
 
 - `<name>.final.txt` and `<name>.final.srt` beside the source recording;
 - `<name>/final/<name>.mic.json` and `<name>.nvda.json`;
-- `<name>/final/decisions.json`, which records each disagreement region and the decision method.
+- `<name>/final/decisions.json`, which records each disagreement region and the decision method;
+- `<name>/excluded_lines.json`, which audits deterministic pre-fusion and post-fusion exclusions.
 
 Only engines named by `--engines` participate. Missing engine output is ignored; a track with only one available candidate is copied unchanged. Microphone and screen-reader fusion are isolated: an exception while processing one track does not discard a successful result from the other track.
+
+## Deterministic hallucination filter
+
+Fusion runs a deterministic text-artifact detector independently of the LLM judge. It is always active, including when `--no-llm` is selected. It has two passes:
+
+1. **Pre-fusion:** inspect every selected engine's individual transcript segments before word alignment, pivot selection, voting, or judge adjudication. A flagged segment is removed from that engine's candidate input, so it cannot influence the fused reading or the LLM.
+2. **Post-fusion:** inspect each fused segment after the voting/judge decision. A flagged segment is removed from the final fused track before final JSON, TXT and SRT are written.
+
+The detector is deterministic and does not load a model, call an API, or depend on `--judge`. It uses the repository-root `.dictionary` file when present. The current rules are deliberately high-confidence pattern checks:
+
+| Rule / audit reason | Current trigger |
+|---|---|
+| `long_repeated_character_run` | The same character occurs at least 12 times consecutively (for example, an extended `aaaa...` run). |
+| `repeated_word` | The same token is repeated at least four times in sequence, allowing whitespace and common punctuation separators. |
+| `repeated_phrase` | The same phrase of 2–6 tokens is repeated at least three times in sequence, allowing whitespace and common punctuation separators. |
+| `dictionary_echo` | At least 8 distinct tokens from the root `.dictionary` appear in a dense list-like segment, at least 65% of its tokens match dictionary terms, and the segment has either at least 18 tokens or at least 3 commas/semicolons. |
+
+A dictionary term appearing once in ordinary speech is not sufficient to trigger `dictionary_echo`. The checks are applied per transcript segment; they are not semantic or acoustic hallucination detection. They may miss subtler invented text and can flag unusual but genuine repetitive speech. Review the saved text and timestamps before treating an exclusion as an error.
+
+Every removed segment is recorded in `<recording>/excluded_lines.json` with its stage (`pre_fusion` or `post_fusion`), track, engine when applicable, start/end milliseconds, original text, and one or more reason codes. The file is written even when no segments are excluded. The final `.txt` receives this exact warning at its top only when the **post-fusion** pass removes at least one segment:
+
+```text
+[HALLUCINATION FILTER WARNING: post-fusion validation found suspicious transcript line(s). Review excluded_lines.json before relying on this transcript.]
+```
+
+The warning is not added for pre-fusion-only exclusions, and it is not inserted into the SRT or fused per-track JSON. The post-fusion flagged segments themselves are removed; use `excluded_lines.json` to inspect and manually recover any genuine speech that was caught.
+
+### Filter and fusion flow
+
+```mermaid
+flowchart TD
+  A[Per-engine transcript JSON] --> B[Read each track and its segments]
+  B --> C[Deterministic pre-fusion scan]
+  C --> D{Segment matches a rule?}
+  D -->|Yes| E[Exclude segment and record reason, engine, track and timestamps]
+  D -->|No| F[Keep segment as candidate input]
+  E --> G[Build filtered candidate transcripts]
+  F --> G
+  G --> H[Normalize, align and select medoid]
+  H --> I[Vote on disagreement regions]
+  I --> J{Strict majority or judge decision?}
+  J --> K[Construct fused track]
+  K --> L[Deterministic post-fusion scan]
+  L --> M{Fused segment matches a rule?}
+  M -->|Yes| N[Remove segment and add post_fusion audit entry]
+  M -->|No| O[Keep fused segment]
+  N --> P[Write final JSON, TXT, SRT and excluded_lines.json]
+  O --> P
+  P --> Q{Any post-fusion exclusions?}
+  Q -->|Yes| R[Prepend manual-review warning to final TXT]
+  Q -->|No| S[Write final TXT without warning]
+```
 
 ## Fusion decision flow
 
@@ -59,7 +112,8 @@ flowchart TD
 9. Otherwise, when an LLM judge is enabled, show it the surrounding context and up to `--max-options` candidate readings. It scores option letters from next-token probabilities; it does not generate a free-form answer.
 10. If the judge's winning probability is below `--min-conf`, fall back to plurality; a tie in vote count is broken by the configured priority list.
 11. Use the best-formatted candidate for punctuation/capitalization, and the candidate with the most segments for final timing.
-12. Merge microphone and screen-reader segments by start time and write TXT/SRT plus the decision audit.
+12. Run the deterministic post-fusion filter on each fused segment, remove flagged artifacts, and add those exclusions to the audit.
+13. Merge microphone and screen-reader segments by start time and write TXT/SRT plus the decision audit and filter audit.
 
 A strict majority means **more than half**, not merely the largest number of votes. For example, with five engines, three votes are a majority; two votes out of five are only a plurality.
 
@@ -119,6 +173,8 @@ The normalized words determine agreement, but the original surface text is prese
 Timing comes from the candidate with the greatest number of transcript segments. Fused words are aligned to that candidate and grouped into its original segment boundaries. This does not create new forced-alignment timestamps; the final timing resolution cannot exceed the chosen engine's segmentation quality.
 
 ## Audit trail
+
+The sibling `excluded_lines.json` contains the deterministic filter's exclusions, including stage, track, engine (for pre-fusion entries), time offsets, original segment text and reason codes. A `pre_fusion` entry means that segment was removed before it could vote or be shown to the judge. A `post_fusion` entry means it was removed from the fused output. The final TXT warning is emitted only for the latter.
 
 Each track's entry in `decisions.json` includes the participating engines, pivot, formatting source, method counts, and a list of regions. Region records include approximate time, left/right context, selected normalized reading, all candidate variants, vote counts, voter tags and, when the LLM was called, its averaged option probabilities.
 
