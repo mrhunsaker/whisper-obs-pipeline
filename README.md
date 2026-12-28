@@ -141,6 +141,7 @@ demo/
   final/                 fused per-track JSON and decisions.json
   compare.md              human-readable comparison
   compare.json            machine-readable comparison
+  excluded_lines.json     deterministic pre-fusion exclusions and post-fusion findings
 ```
 
 See [Output files](docs/guide/outputs.md) and [File formats](docs/reference/formats.md).
@@ -149,7 +150,9 @@ See [Output files](docs/guide/outputs.md) and [File formats](docs/reference/form
 
 The two tracks are fused separately. Words are normalized, aligned to a medoid transcript, and grouped into disagreement regions. Each engine votes once per region. A strict majority wins. If no reading has more than half of the votes, the default judge (`ibm-granite/granite-4.0-micro`) scores the candidate readings. If its best option is below `--min-conf`, plurality and the configured engine priority resolve the region.
 
-Fusion cannot detect errors shared by every engine. Two engines produce ties on every disagreement; three or more independent engines are more useful. Final timestamps are inherited from the engine with the most segments, not from a forced aligner. Review important output against the source recording.
+A deterministic hallucination filter runs independently of the LLM judge. Before alignment and voting, it removes high-confidence artifacts from each engine's candidate segments (long repeated characters, repeated words/phrases, and dense dictionary-echo dumps). After fusion, it scans the fused segments again and removes any remaining matches. Both stages are recorded in `<recording>/excluded_lines.json`; when post-fusion findings occur, the final TXT begins with a manual-review warning. The SRT is not prefixed with that warning. The detector uses the repository-root `.dictionary` and does not require an LLM, so it also runs with `--no-llm`.
+
+Fusion cannot detect errors shared by every engine or subtle semantic hallucinations that do not match deterministic patterns. Two engines produce ties on every disagreement; three or more independent engines are more useful. Final timestamps are inherited from the engine with the most segments, not from a forced aligner. Review important output against the source recording.
 
 ## Dictionary support
 
